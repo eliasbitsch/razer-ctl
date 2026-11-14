@@ -7,169 +7,272 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header class="appbar">
-    <div class="device">
-      <span class="device-tag">GERÄT</span>
-      <span class="device-name" id="device-name">…</span>
-    </div>
-    <div class="appbar-right">
-      <label class="field">
-        <span>PROFIL</span>
-        <div class="profile-switch" id="profile-switch">
-          <button data-target="ac_state">NETZTEIL<i class="live-mark"></i></button>
-          <button data-target="battery_state">AKKU<i class="live-mark"></i></button>
-        </div>
-      </label>
-      <label class="accent-pick" title="Akzentfarbe">
-        <input type="color" id="accent">
-        <span id="accent-chip"></span>
-      </label>
+  <!-- Window title bar with app tabs -->
+  <header class="titlebar" data-tauri-drag-region>
+    <nav class="apptabs" id="apptabs">
+      <button data-view="home"><svg viewBox="0 0 24 24"><path d="M13.5 2 5 13h6l-1.6 9L19 10h-6z"/></svg>START</button>
+      <button data-view="device" class="active"><svg viewBox="0 0 24 24"><path d="M4 5h16a1 1 0 0 1 1 1v10H3V6a1 1 0 0 1 1-1m1 2v7h14V7zM1 17h22v1a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1z"/></svg><span id="device-tab">GERÄT</span></button>
+      <button data-view="settings"><svg viewBox="0 0 24 24"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.3 7.3 0 0 0-1.7-1L15 3h-4l-.4 2.7a7.3 7.3 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.3 7.3 0 0 0 1.7 1L11 21h4l.4-2.7a7.3 7.3 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7" transform="translate(-1 0)"/></svg>EINSTELLUNGEN</button>
+    </nav>
+    <div class="winctl">
+      <button id="win-min" title="Minimieren"><svg viewBox="0 0 10 10"><path d="M0 5h10"/></svg></button>
+      <button id="win-max" title="Maximieren"><svg viewBox="0 0 10 10"><path d="M.5.5h9v9h-9z"/></svg></button>
+      <button id="win-close" class="close" title="Schließen"><svg viewBox="0 0 10 10"><path d="m0 0 10 10M10 0 0 10"/></svg></button>
     </div>
   </header>
 
-  <nav class="tabs" id="nav">
-    <button data-page="overview" class="active">ÜBERSICHT</button>
-    <button data-page="performance">LEISTUNG</button>
-    <button data-page="lighting">BELEUCHTUNG</button>
-    <button data-page="keyboard">TASTATUR</button>
-    <button data-page="system">AKKU &amp; DISPLAY</button>
-  </nav>
+  <!-- Navigation bar with device title -->
+  <div class="navbar" data-tauri-drag-region>
+    <div class="nav-left">
+      <button class="icon-btn" id="nav-back" title="Zurück"><svg viewBox="0 0 24 24"><path d="M15 5 8 12l7 7"/></svg></button>
+      <button class="icon-btn" disabled><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+      <button class="icon-btn" id="nav-reload" title="Neu einlesen"><svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.1-5M19 4v4h-4"/></svg></button>
+    </div>
+    <div class="nav-title" id="nav-title" data-tauri-drag-region>…</div>
+    <div class="nav-right">
+      <span class="tray-state" id="tray-state" title="Hintergrunddienst"><i class="dot"></i><span id="tray-text">DIENST</span></span>
+      <button class="icon-btn" data-goto-view="settings" title="Einstellungen"><svg viewBox="0 0 24 24"><path d="M5 5h3v3H5zm5.5 0h3v3h-3zM16 5h3v3h-3zM5 10.5h3v3H5zm5.5 0h3v3h-3zm5.5 0h3v3h-3zM5 16h3v3H5zm5.5 0h3v3h-3zm5.5 0h3v3h-3z" class="fill"/></svg></button>
+    </div>
+  </div>
 
-  <main class="pages">
-    <!-- Übersicht -->
-    <section class="page active" id="page-overview">
-      <div class="readouts">
-        <div class="readout">
-          <h3>AKKU</h3>
-          <div class="value"><b id="ov-battery-pct">–</b></div>
-          <div class="bar"><i id="ov-battery-bar"></i></div>
-          <p id="ov-power">–</p>
+  <!-- Device sub bar: profile and page tabs -->
+  <div class="subbar" id="subbar">
+    <div class="sub-left">
+      <svg class="profile-icon" viewBox="0 0 24 24"><path d="M12 3 3 7.5l9 4.5 9-4.5zm-9 9 9 4.5 9-4.5M3 16.5 12 21l9-4.5"/></svg>
+      <div class="select">
+        <select id="profile-select">
+          <option value="ac_state">Netzteil</option>
+          <option value="battery_state">Akku</option>
+        </select>
+      </div>
+      <span class="profile-live" id="profile-live"></span>
+    </div>
+    <nav class="pills" id="pages-nav">
+      <button data-page="performance" class="active">LEISTUNG</button>
+      <button data-page="lighting">BELEUCHTUNG</button>
+      <button data-page="keyboard">TASTATUR</button>
+      <button data-page="battery">AKKU</button>
+    </nav>
+    <div class="sub-right">
+      <span class="help">?</span>
+    </div>
+  </div>
+
+  <main class="content">
+    <!-- ======================= HOME ======================= -->
+    <section class="view" id="view-home">
+      <div class="home">
+        <h1 class="home-title">GERÄTE</h1>
+        <div class="device-tiles">
+          <button class="device-tile" data-goto-view="device">
+            <svg viewBox="0 0 120 70" class="laptop"><rect x="18" y="4" width="84" height="54" rx="3"/><rect x="24" y="10" width="72" height="42" class="screen"/><path d="M4 60h112l-6 6H10z"/></svg>
+            <b id="home-device">–</b>
+            <span id="home-sub">–</span>
+          </button>
         </div>
-        <div class="readout">
-          <h3>LÜFTER 1</h3>
-          <div class="value"><b id="fan1">–</b><span>U/MIN</span></div>
-          <div class="bar"><i id="fan1-bar"></i></div>
-          <p>Ist-Drehzahl</p>
-        </div>
-        <div class="readout">
-          <h3>LÜFTER 2</h3>
-          <div class="value"><b id="fan2">–</b><span>U/MIN</span></div>
-          <div class="bar"><i id="fan2-bar"></i></div>
-          <p>Ist-Drehzahl</p>
-        </div>
-        <div class="readout">
-          <h3>DISPLAY</h3>
-          <div class="value"><b id="ov-hz">–</b><span>HZ</span></div>
-          <div class="bar"><i id="ov-hz-bar"></i></div>
-          <p id="ov-hz-sub"></p>
+        <div class="grid-4 home-stats">
+          <div class="card stat"><h2>AKKU</h2><div class="big"><b id="st-batt">–</b><span>%</span></div><small id="st-power">–</small></div>
+          <div class="card stat"><h2>LÜFTER 1</h2><div class="big"><b id="st-fan1">–</b><span>RPM</span></div><small>Ist-Drehzahl</small></div>
+          <div class="card stat"><h2>LÜFTER 2</h2><div class="big"><b id="st-fan2">–</b><span>RPM</span></div><small>Ist-Drehzahl</small></div>
+          <div class="card stat"><h2>DISPLAY</h2><div class="big"><b id="st-hz">–</b><span>HZ</span></div><small id="st-mode">–</small></div>
         </div>
       </div>
-
-      <div class="split">
-        <div class="section link" data-goto="performance">
-          <h2>LEISTUNGSMODUS</h2>
-          <div class="summary"><b id="ov-mode">–</b><span id="ov-mode-sub"></span></div>
-        </div>
-        <div class="section link" data-goto="keyboard">
-          <h2>BELEUCHTUNG</h2>
-          <div class="mini-kbd" id="ov-kbd"></div>
-          <div class="summary"><span id="ov-kbd-sub"></span></div>
-        </div>
-      </div>
-      <p class="notice" id="ov-notice" hidden></p>
     </section>
 
-    <!-- Leistung -->
-    <section class="page" id="page-performance">
-      <div class="split wide-left">
-        <div class="section">
-          <h2>LEISTUNGSMODUS</h2>
-          <div class="options" id="perf-modes"></div>
-        </div>
-        <div>
-          <div class="section" id="custom-card" hidden>
-            <h2>BENUTZERDEFINIERT</h2>
-            <div class="row"><span class="row-label">CPU</span><div class="segmented" id="cpu-boost"></div></div>
-            <div class="row"><span class="row-label">GPU</span><div class="segmented" id="gpu-boost"></div></div>
-          </div>
-          <div class="section" data-feature="fan">
-            <h2>LÜFTER</h2>
-            <div class="row"><span class="row-label">MODUS</span>
-              <div class="segmented" id="fan-mode"></div>
+    <!-- ======================= DEVICE ======================= -->
+    <section class="view active" id="view-device">
+
+      <!-- Leistung -->
+      <div class="page active" id="page-performance">
+        <div class="cols">
+          <div class="col">
+            <div class="card">
+              <span class="help">?</span>
+              <h2>LEISTUNGSMODI</h2>
+              <div class="boxtabs" id="perf-target">
+                <button data-target="ac_state">Netzteil</button>
+                <button data-target="battery_state">Akku</button>
+              </div>
+              <div class="tiles" id="perf-modes"></div>
+              <div id="custom-sliders" hidden>
+                <div class="slider-block">
+                  <label>CPU</label>
+                  <input type="range" id="cpu-boost" min="0" step="1">
+                  <div class="ticks" id="cpu-ticks"></div>
+                </div>
+                <div class="slider-block">
+                  <label>GPU</label>
+                  <input type="range" id="gpu-boost" min="0" step="1">
+                  <div class="ticks" id="gpu-ticks"></div>
+                </div>
+              </div>
             </div>
-            <div id="fan-manual" hidden>
-              <div class="row"><span class="row-label">LÜFTER 1</span><input type="range" id="fan1-rpm" min="0" max="5500" step="100"><output id="fan1-out"></output></div>
-              <div class="row"><span class="row-label">LÜFTER 2</span><input type="range" id="fan2-rpm" min="0" max="5500" step="100"><output id="fan2-out"></output></div>
-              <label class="check"><input type="checkbox" id="fan-link" checked><i></i>Beide Lüfter gemeinsam regeln</label>
+          </div>
+          <div class="col">
+            <div class="card">
+              <span class="help">?</span>
+              <h2>BILDWIEDERHOLRATE DES LAPTOP-BILDSCHIRMS</h2>
+              <hr>
+              <div class="pillgroup" id="hz"></div>
+              <p class="note" id="hz-note"></p>
             </div>
-            <p class="hint" id="fan-auto-hint">Die Firmware regelt die Drehzahl nach Temperatur.</p>
+            <div class="card" data-feature="fan">
+              <span class="help">?</span>
+              <h2>LÜFTERSTEUERUNG</h2>
+              <hr>
+              <div class="radios" id="fan-mode"></div>
+              <div id="fan-manual" hidden>
+                <div class="slider-block">
+                  <label>LÜFTER 1 <output id="fan1-out"></output></label>
+                  <input type="range" id="fan1-rpm" min="0" max="5500" step="100">
+                  <div class="ticks"><span>0</span><span>5500 RPM</span></div>
+                </div>
+                <div class="slider-block">
+                  <label>LÜFTER 2 <output id="fan2-out"></output></label>
+                  <input type="range" id="fan2-rpm" min="0" max="5500" step="100">
+                  <div class="ticks"><span>0</span><span>5500 RPM</span></div>
+                </div>
+                <label class="check"><input type="checkbox" id="fan-link" checked><i></i>Beide Lüfter gemeinsam regeln</label>
+              </div>
+              <div class="live-fans">
+                <div><span>LÜFTER 1</span><b id="fan1">–</b><small>RPM</small></div>
+                <div><span>LÜFTER 2</span><b id="fan2">–</b><small>RPM</small></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Beleuchtung -->
+      <div class="page" id="page-lighting">
+        <div class="cols">
+          <div class="col">
+            <div class="card" data-feature="kbd-backlight">
+              <span class="help">?</span>
+              <h2>HELLIGKEIT <label class="toggle"><input type="checkbox" id="bright-on"><i></i></label></h2>
+              <div class="slider-block tagged">
+                <output class="tag" id="bright-tag"></output>
+                <input type="range" id="brightness" min="0" max="100" step="1">
+                <div class="ticks"><span>0</span><span>100</span></div>
+              </div>
+            </div>
+            <div class="card" data-feature="lights-always-on">
+              <span class="help">?</span>
+              <h2>BELEUCHTUNG AUSSCHALTEN</h2>
+              <label class="check"><input type="checkbox" id="lights-off-idle"><i></i>Wenn das Display ausgeschaltet ist oder im Leerlauf</label>
+            </div>
+            <div class="card" data-feature="lid-logo">
+              <span class="help">?</span>
+              <h2>LOGO</h2>
+              <div class="select wide"><select id="logo-mode">
+                <option value="Off">Aus</option>
+                <option value="Static">Statisch</option>
+                <option value="Breathing">Atmen</option>
+              </select></div>
+            </div>
+          </div>
+          <div class="col">
+            <div class="card" data-feature="kbd-rgb">
+              <span class="help">?</span>
+              <h2>EFFEKTE</h2>
+              <div class="pillgroup small" id="effect-kind">
+                <button data-kind="quick">Schnelleffekte</button>
+                <button data-kind="custom">Pro Taste</button>
+              </div>
+              <p class="note" id="effect-note"></p>
+              <div class="effect-row">
+                <div class="select wide"><select id="effect-select"></select></div>
+              </div>
+              <div id="effect-params"></div>
+              <label class="check"><input type="checkbox" id="live-preview" checked><i></i>Änderungen sofort auf der Tastatur zeigen</label>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tastatur -->
+      <div class="page" id="page-keyboard">
+        <div class="card kbd-card">
+          <span class="help">?</span>
+          <h2>TASTENBELEUCHTUNG</h2>
+          <div class="kbd-stage"><div class="kbd" id="kbd"></div></div>
+          <div class="kbd-locked" id="kbd-locked">
+            <span>Die Tasten lassen sich nur mit dem Effekt „Pro Taste“ einzeln einfärben.</span>
+            <button class="btn primary" id="enable-custom">PRO TASTE AKTIVIEREN</button>
+          </div>
+          <div class="kbd-tools" id="paint-tools">
+            <div class="swatches" id="swatches"></div>
+            <label class="colorbox"><input type="color" id="brush"><span id="brush-chip"></span><i class="caret"></i></label>
+            <b class="hexval" id="brush-hex"></b>
+            <span class="spacer"></span>
+            <button class="btn" id="fill-all">ALLES FÜLLEN</button>
+            <button class="btn" id="fill-row">REIHE FÜLLEN</button>
+            <button class="btn" id="clear-all">ALLES AUS</button>
+          </div>
+          <p class="note" id="paint-hint">Klicken oder ziehen färbt Tasten. Rechtsklick übernimmt die Farbe einer Taste.</p>
+        </div>
+      </div>
+
+      <!-- Akku -->
+      <div class="page" id="page-battery">
+        <div class="cols">
+          <div class="col">
+            <div class="card" data-feature="battery-care">
+              <span class="help">?</span>
+              <h2>AKKUZUSTANDSOPTIMIERUNG <label class="toggle"><input type="checkbox" id="bho-on"><i></i></label></h2>
+              <p class="note">Begrenzt die Ladung des Akkus, solange das Netzteil angeschlossen ist. Das verlängert die Lebensdauer des Akkus.</p>
+              <div class="slider-block tagged" id="bho-block">
+                <output class="tag" id="bho-tag"></output>
+                <input type="range" id="bho" min="0" step="1">
+                <div class="ticks" id="bho-ticks"></div>
+              </div>
+            </div>
+          </div>
+          <div class="col">
+            <div class="card">
+              <span class="help">?</span>
+              <h2>AKKUSTAND</h2>
+              <hr>
+              <div class="battery-gauge">
+                <div class="cell"><i id="batt-fill"></i></div>
+                <div><b id="batt-pct">–</b><small id="batt-src">–</small></div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- Beleuchtung -->
-    <section class="page" id="page-lighting">
-      <div class="section" data-feature="kbd-backlight">
-        <h2>TASTATURHELLIGKEIT</h2>
-        <div class="row"><span class="row-label">HELLIGKEIT</span><input type="range" id="brightness" min="0" max="255" step="1"><output id="bright-out"></output></div>
-        <div class="row"><span class="row-label"></span><div class="segmented" id="bright-presets"></div></div>
-      </div>
-      <div class="section" data-feature="lid-logo">
-        <h2>LOGO AUF DEM DECKEL</h2>
-        <div class="row"><span class="row-label">EFFEKT</span><div class="segmented" id="logo-modes"></div></div>
-      </div>
-      <div class="section" data-feature="lights-always-on">
-        <h2>VERHALTEN</h2>
-        <label class="check"><input type="checkbox" id="always-on"><i></i>Beleuchtung im Leerlauf und bei gedimmtem Bildschirm anlassen</label>
-      </div>
-    </section>
-
-    <!-- Tastatur -->
-    <section class="page" id="page-keyboard">
-      <div class="kbd-stage">
-        <div class="kbd" id="kbd"></div>
-      </div>
-      <div class="kbd-tools" id="paint-tools" hidden>
-        <div class="swatches" id="swatches"></div>
-        <label class="color-field"><input type="color" id="brush"><span id="brush-chip"></span><b id="brush-hex"></b></label>
-        <button class="btn" id="fill-all">ALLES FÜLLEN</button>
-        <button class="btn" id="fill-row">REIHE FÜLLEN</button>
-        <button class="btn" id="clear-all">ALLES AUS</button>
-        <span class="hint">Klicken oder ziehen färbt Tasten · Rechtsklick übernimmt die Farbe</span>
-      </div>
-      <div class="split wide-left">
-        <div class="section">
-          <h2>EFFEKT</h2>
-          <div class="options" id="effects"></div>
+    <!-- ======================= SETTINGS ======================= -->
+    <section class="view" id="view-settings">
+      <div class="cols narrow">
+        <div class="col">
+          <div class="card">
+            <h2>DARSTELLUNG</h2>
+            <hr>
+            <div class="setting">
+              <span>Akzentfarbe</span>
+              <label class="colorbox"><input type="color" id="accent"><span id="accent-chip"></span><i class="caret"></i></label>
+              <button class="btn" id="accent-reset">STANDARD</button>
+            </div>
+          </div>
+          <div class="card">
+            <h2>HINTERGRUNDDIENST</h2>
+            <hr>
+            <p class="note" id="svc-note">–</p>
+            <p class="note">Der Dienst läuft im Infobereich, wendet das Profil für Netzteil oder Akku automatisch an und startet mit Windows.</p>
+          </div>
+          <div class="card" id="notice-card" hidden>
+            <h2>HINWEIS</h2>
+            <hr>
+            <p class="note" id="notice"></p>
+          </div>
         </div>
-        <div class="section">
-          <h2>EINSTELLUNGEN</h2>
-          <div id="effect-params"></div>
-          <label class="check"><input type="checkbox" id="live-preview" checked><i></i>Änderungen sofort auf der Tastatur zeigen</label>
-        </div>
-      </div>
-    </section>
-
-    <!-- Akku & Display -->
-    <section class="page" id="page-system">
-      <div class="section" data-feature="battery-care">
-        <h2>AKKUSCHONUNG</h2>
-        <p class="hint">Lädt den Akku nur bis zur gewählten Grenze. Am Netzteil verlängert ein niedriger Wert die Lebensdauer.</p>
-        <div class="row"><span class="row-label">LADEGRENZE</span><div class="segmented" id="bho"></div></div>
-      </div>
-      <div class="section">
-        <h2>BILDWIEDERHOLRATE</h2>
-        <p class="hint">Niedrige Raten sparen im Akkubetrieb Strom. <span id="hz-current"></span></p>
-        <div class="row"><span class="row-label">RATE</span><div class="segmented" id="hz"></div></div>
       </div>
     </section>
   </main>
 
-  <footer class="statusbar">
-    <span><i class="dot" id="tray-dot"></i><span id="tray-text">Hintergrunddienst …</span></span>
-    <span id="toast"></span>
-  </footer>
+  <div class="toast" id="toast"></div>
   <script src="app.js"></script>
 </body>
 </html>

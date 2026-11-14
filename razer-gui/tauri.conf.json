@@ -9,12 +9,13 @@
       {
         "label": "main",
         "title": "Blade Control",
-        "width": 1180,
-        "height": 680,
+        "width": 1200,
+        "height": 700,
         "minWidth": 960,
         "minHeight": 560,
         "theme": "Dark",
-        "backgroundColor": "#0b0f17",
+        "decorations": false,
+        "backgroundColor": "#1e1e1e",
         "center": true
       }
     ],

@@ -1,8 +1,10 @@
 "use strict";
 
 const invoke = window.__TAURI__.core.invoke;
+const appWindow = window.__TAURI__.window.getCurrentWindow();
 const $ = (id) => document.getElementById(id);
 const ROWS = 6, COLS = 16;
+const DEFAULT_ACCENT = "#44d62c";
 
 // German ISO layout of the Blade 14. [label, row, col, width]; the matrix
 // positions follow the usual Blade layout and are not verified per key.
@@ -16,53 +18,53 @@ const LAYOUT = [
 ];
 
 const ICONS = {
-  battery: '<svg viewBox="0 0 24 24"><path d="M16 4h-1.5V2h-5v2H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2m0 9H8V6h8z"/></svg>',
+  battery: '<svg viewBox="0 0 24 24"><path d="M15 4h-1V2h-4v2H9a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2m0 6H9V6h6z"/></svg>',
   silent: '<svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9c0-.5 0-.9-.1-1.4A5.5 5.5 0 0 1 12 3.1z"/></svg>',
-  balanced: '<svg viewBox="0 0 24 24"><path d="M12 3 4 7v2h16V7zm-7 8 -3 6a4 4 0 0 0 6 0zm14 0-3 6a4 4 0 0 0 6 0zM11 9h2v10h4v2H7v-2h4z"/></svg>',
-  performance: '<svg viewBox="0 0 24 24"><path d="M13.5 2 5 13h6l-1.6 9L19 10h-6z"/></svg>',
-  hyperboost: '<svg viewBox="0 0 24 24"><path d="M12 2c1 4 6 5.5 6 11a6 6 0 0 1-12 0c0-2.5 1.2-4.2 2.5-5.5C8.7 10 10 11 11 11c0-3 1-6 1-9"/></svg>',
-  custom: '<svg viewBox="0 0 24 24"><path d="M3 17v2h6v-2zm0-12v2h10V5zm10 16v-2h8v-2h-8v-2h-2v6zM7 9v2H3v2h4v2h2V9zm14 4v-2H11v2zm-6-4h2V7h4V5h-4V3h-2z"/></svg>',
-  off: '<svg viewBox="0 0 24 24"><path d="M13 3h-2v10h2zm4.8 2.2-1.4 1.4A6.9 6.9 0 0 1 19 12a7 7 0 1 1-11.4-5.4L6.2 5.2A9 9 0 1 0 21 12c0-2.7-1.2-5.2-3.2-6.8"/></svg>',
-  static: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/></svg>',
-  breath: '<svg viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16m0 3a5 5 0 1 1 0 10 5 5 0 0 1 0-10"/></svg>',
+  balanced: '<svg viewBox="0 0 24 24"><path d="M12 4a9 9 0 0 0-9 9 9 9 0 0 0 1.2 4.5h15.6A9 9 0 0 0 21 13a9 9 0 0 0-9-9m0 2a7 7 0 0 1 6.8 9.5H5.2A7 7 0 0 1 12 6m-.8 2v5.3a1.5 1.5 0 1 0 1.6 0V8z"/></svg>',
+  performance: '<svg viewBox="0 0 24 24"><path d="M12 4a9 9 0 0 0-9 9 9 9 0 0 0 1.2 4.5h15.6A9 9 0 0 0 21 13a9 9 0 0 0-9-9m0 2a7 7 0 0 1 6.8 9.5H5.2A7 7 0 0 1 12 6m4.6 2.2-4.2 4a1.5 1.5 0 1 0 1.2 1.2l4-4.2z"/></svg>',
+  hyperboost: '<svg viewBox="0 0 24 24"><path d="M13.5 2 5 13h6l-1.6 9L19 10h-6z"/></svg>',
+  custom: '<svg viewBox="0 0 24 24"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.3 7.3 0 0 0-1.7-1L15 3h-4l-.4 2.7a7.3 7.3 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.3 7.3 0 0 0 1.7 1L11 21h4l.4-2.7a7.3 7.3 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7" transform="translate(-1 0)"/></svg>',
 };
 
 const MODES = [
-  { id: "Battery", name: "Akku", desc: "Minimaler Verbrauch", icon: "battery" },
-  { id: "Silent", name: "Leise", desc: "Kühl und flüsterleise", icon: "silent" },
-  { id: "Balanced", name: "Ausgewogen", desc: "Alltag und Office", icon: "balanced" },
-  { id: "Performance", name: "Leistung", desc: "Gaming und Rendering", icon: "performance" },
-  { id: "Hyperboost", name: "Hyperboost", desc: "Maximale Leistung", icon: "hyperboost" },
-  { id: "Custom", name: "Benutzerdefiniert", desc: "CPU und GPU einzeln", icon: "custom" },
+  { id: "Battery", name: "Akku", icon: "battery" },
+  { id: "Silent", name: "Leise", icon: "silent" },
+  { id: "Balanced", name: "Ausgewogen", icon: "balanced" },
+  { id: "Performance", name: "Leistung", icon: "performance" },
+  { id: "Hyperboost", name: "Hyperboost", icon: "hyperboost" },
+  { id: "Custom", name: "Benutzerdefiniert", icon: "custom" },
 ];
-const BOOST_NAMES = { Low: "Niedrig", Medium: "Mittel", High: "Hoch", Boost: "Boost", Undervolt: "Undervolt" };
+const BOOST_NAMES = { Low: "NIEDRIG", Medium: "MITTEL", High: "HOCH", Boost: "BOOST", Undervolt: "UNDERVOLT" };
 
 const EFFECTS = [
-  { id: null, name: "Unverändert", fx: "fx-none" },
-  { id: "Off", name: "Aus", fx: "fx-off" },
-  { id: "Static", name: "Statisch", fx: "" },
-  { id: "Breathing", name: "Atmen", fx: "fx-breath" },
-  { id: "BreathingDual", name: "Atmen 2-farbig", fx: "fx-breath" },
-  { id: "BreathingRandom", name: "Atmen zufällig", fx: "fx-breath fx-spectrum" },
-  { id: "Wave", name: "Welle", fx: "fx-wave" },
-  { id: "Spectrum", name: "Spektrum", fx: "fx-spectrum" },
-  { id: "Reactive", name: "Reaktiv", fx: "fx-reactive" },
-  { id: "Starlight", name: "Sternenlicht", fx: "fx-star" },
-  { id: "Custom", name: "Pro Taste", fx: "fx-custom" },
+  { id: null, name: "Unverändert" },
+  { id: "Off", name: "Aus" },
+  { id: "Static", name: "Statisch" },
+  { id: "Breathing", name: "Atmen" },
+  { id: "BreathingDual", name: "Atmen (2 Farben)" },
+  { id: "BreathingRandom", name: "Atmen (zufällig)" },
+  { id: "Wave", name: "Welle" },
+  { id: "Spectrum", name: "Farbspektrum" },
+  { id: "Reactive", name: "Reaktiv" },
+  { id: "Starlight", name: "Sternenlicht" },
+  { id: "Custom", name: "Pro Taste" },
 ];
-const SWATCHES = [[255,255,255],[45,212,191],[56,189,248],[139,92,246],[244,63,94],[251,146,60],[250,204,21],[34,197,94],[0,0,0]];
+const SWATCHES = [[68,214,44],[255,255,255],[0,255,255],[0,120,255],[160,0,255],[255,0,128],[255,0,0],[255,140,0],[255,230,0],[0,0,0]];
 
 let info = null;
 let config = null;
 let target = "ac_state";
 let acPower = true;
-let brush = [45, 212, 191];
+let brush = [68, 214, 44];
 let rowFillArmed = false;
+let lastBrightness = 255;
+let lastBho = "Percent80";
 
 const prof = () => config[target];
 const hex = (c) => "#" + c.map((v) => v.toString(16).padStart(2, "0")).join("");
 const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 const has = (f) => info.features.includes(f);
+const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 
 // ---- serde helpers -------------------------------------------------------
 const variant = (v) => (v === null ? null : typeof v === "string" ? v : Object.keys(v)[0]);
@@ -79,11 +81,11 @@ function effectColors(e) {
 }
 
 function defaultEffect(id) {
-  const keep = effectColors(prof().kbd_effect)[0] || [255, 255, 255];
+  const keep = effectColors(prof().kbd_effect)[0] || [68, 214, 44];
   switch (id) {
     case "Static": return { Static: keep };
     case "Breathing": return { Breathing: keep };
-    case "BreathingDual": return { BreathingDual: [keep, [56, 189, 248]] };
+    case "BreathingDual": return { BreathingDual: [keep, [0, 120, 255]] };
     case "Wave": return { Wave: "Right" };
     case "Reactive": return { Reactive: [2, keep] };
     case "Starlight": return { Starlight: [2, keep] };
@@ -137,87 +139,191 @@ function toast(msg, error = false) {
 }
 
 // ---- generic widgets -----------------------------------------------------
-function option({ active, title, sub = "", extra = "", onClick }) {
-  const b = document.createElement("button");
-  b.className = "option" + (active ? " active" : "");
-  b.innerHTML = `<i class="radio"></i><span><b>${title}</b>${sub ? `<small>${sub}</small>` : ""}</span>${extra}`;
-  b.onclick = onClick;
-  return b;
+function pillgroup(container, options, current, onPick) {
+  container.replaceChildren(...options.map(([value, label]) => {
+    const b = el("button", value === current ? "active" : "");
+    b.textContent = label;
+    b.onclick = () => onPick(value);
+    return b;
+  }));
 }
 
-function segmented(el, options, current, onPick) {
-  el.replaceChildren(...options.map(([value, label]) => {
-    const b = document.createElement("button");
-    b.textContent = label;
-    b.classList.toggle("active", value === current);
+function radios(container, options, current, onPick) {
+  container.replaceChildren(...options.map(([value, label]) => {
+    const b = el("button", "radio" + (value === current ? " active" : ""), `<i></i>${label}`);
     b.onclick = () => onPick(value);
     return b;
   }));
 }
 
 function fillRange(input) {
-  const p = ((input.value - input.min) / (input.max - input.min)) * 100;
+  const p = ((input.value - input.min) / (input.max - input.min || 1)) * 100;
   input.style.setProperty("--p", p + "%");
+  return p;
+}
+
+/// Positions the value tag above a range thumb.
+function placeTag(input, tag, text) {
+  const p = fillRange(input) / 100;
+  tag.textContent = text;
+  tag.style.left = `calc(${p * 100}% + ${6.5 - 13 * p}px)`;
+}
+
+function ticks(container, labels) {
+  container.replaceChildren(...labels.map((l) => { const s = el("span"); s.textContent = l; return s; }));
+}
+
+function colorBox(value, onInput) {
+  const label = el("label", "colorbox");
+  const input = el("input");
+  input.type = "color";
+  input.value = hex(value);
+  const chip = el("span");
+  chip.style.background = hex(value);
+  input.oninput = () => { chip.style.background = input.value; onInput(rgb(input.value)); };
+  label.append(input, chip, el("i", "caret"));
+  return label;
+}
+
+// ---- navigation ----------------------------------------------------------
+function showView(name) {
+  document.querySelectorAll("#apptabs button").forEach((b) => b.classList.toggle("active", b.dataset.view === name));
+  document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === "view-" + name));
+  document.body.classList.toggle("device", name === "device");
+  $("nav-title").textContent = name === "device" ? info.name : name === "home" ? "Start" : "Einstellungen";
+  history.pushState({ view: name }, "");
+}
+
+function showPage(name) {
+  document.querySelectorAll("#pages-nav button").forEach((b) => b.classList.toggle("active", b.dataset.page === name));
+  document.querySelectorAll(".page").forEach((p) => p.classList.toggle("active", p.id === "page-" + name));
 }
 
 // ---- pages ---------------------------------------------------------------
-function showPage(name) {
-  document.querySelectorAll("#nav button").forEach((b) => b.classList.toggle("active", b.dataset.page === name));
-  document.querySelectorAll(".page").forEach((p) => p.classList.toggle("active", p.id === "page-" + name));
+function renderProfile() {
+  $("profile-select").value = target;
+  $("profile-live").innerHTML = `Aktiv: <b>${acPower ? "Netzteil" : "Akku"}</b>`;
+  document.querySelectorAll("#perf-target button").forEach((b) => {
+    b.classList.toggle("active", b.dataset.target === target);
+    const live = (b.dataset.target === "ac_state") === acPower;
+    b.innerHTML = (b.dataset.target === "ac_state" ? "Netzteil" : "Akku") + (live ? '<i class="live" title="Gerade aktiv"></i>' : "");
+  });
 }
 
 function renderPerformance() {
   const p = prof();
   const current = variant(p.perf_mode);
-  $("perf-modes").replaceChildren(...MODES.map((m) => option({
-    active: current === m.id, title: m.name, sub: m.desc,
-    onClick: () => {
+  $("perf-modes").replaceChildren(...MODES.map((m) => {
+    const b = el("button", "tile" + (current === m.id ? " active" : ""), `<span class="ring">${ICONS[m.icon]}</span>${m.name}`);
+    b.onclick = () => {
       p.perf_mode = m.id === "Custom"
         ? (current === "Custom" ? p.perf_mode : { Custom: ["High", "Medium"] })
         : m.id;
       changed({ immediate: true });
-    },
-  })));
+    };
+    return b;
+  }));
 
-  $("custom-card").hidden = current !== "Custom";
+  $("custom-sliders").hidden = current !== "Custom";
   if (current === "Custom") {
     const [cpu, gpu] = payload(p.perf_mode);
-    segmented($("cpu-boost"), info.cpu_boost.map((b) => [b, BOOST_NAMES[b] || b]), cpu,
-      (v) => { p.perf_mode = { Custom: [v, gpu] }; changed({ immediate: true }); });
-    segmented($("gpu-boost"), info.gpu_boost.map((b) => [b, BOOST_NAMES[b] || b]), gpu,
-      (v) => { p.perf_mode = { Custom: [cpu, v] }; changed({ immediate: true }); });
+    for (const [key, list, value] of [["cpu", info.cpu_boost, cpu], ["gpu", info.gpu_boost, gpu]]) {
+      const input = $(key + "-boost");
+      input.max = list.length - 1;
+      input.value = Math.max(0, list.indexOf(value));
+      fillRange(input);
+      ticks($(key + "-ticks"), list.map((b) => BOOST_NAMES[b] || b));
+    }
   }
 
   const manual = variant(p.fan_speed) === "Manual";
-  segmented($("fan-mode"), [["auto", "Automatisch"], ["manual", "Manuell"]], manual ? "manual" : "auto", (v) => {
+  radios($("fan-mode"), [["auto", "Automatisch"], ["manual", "Manuell"]], manual ? "manual" : "auto", (v) => {
     p.fan_speed = v === "auto" ? "Auto" : { Manual: { fan1: 3500, fan2: 3500 } };
     changed({ immediate: true });
   });
   $("fan-manual").hidden = !manual;
-  $("fan-auto-hint").hidden = manual;
   if (manual) {
     const f = payload(p.fan_speed);
     for (const k of ["fan1", "fan2"]) {
-      const input = $(k + "-rpm");
-      input.value = f[k];
-      $(k + "-out").textContent = f[k] + " U/min";
-      fillRange(input);
+      $(k + "-rpm").value = f[k];
+      $(k + "-out").textContent = f[k] + " RPM";
+      fillRange($(k + "-rpm"));
     }
   }
+
+  pillgroup($("hz"), [[null, "Unverändert"], ...info.refresh_rates.map((hz) => [hz, hz + " Hz"])], p.refresh_rate,
+    (v) => { p.refresh_rate = v; if (v) info.current_refresh_rate = v; changed({ immediate: true }); });
+  $("hz-note").textContent = info.current_refresh_rate ? `Aktuell: ${info.current_refresh_rate} Hz` : "";
 }
 
 function renderLighting() {
   const l = prof().lights_mode;
+  const pct = Math.round(l.keyboard_brightness / 2.55);
+  if (l.keyboard_brightness > 0) lastBrightness = l.keyboard_brightness;
+  $("bright-on").checked = l.keyboard_brightness > 0;
   const b = $("brightness");
-  b.value = l.keyboard_brightness;
-  fillRange(b);
-  const pct = Math.round((l.keyboard_brightness / 255) * 100);
-  $("bright-out").textContent = pct + " %";
-  segmented($("bright-presets"), [0, 25, 50, 75, 100].map((v) => [v, v + " %"]), pct,
-    (v) => { l.keyboard_brightness = Math.round(v * 2.55); changed({ immediate: true }); });
-  segmented($("logo-modes"), [["Off", "Aus"], ["Static", "Statisch"], ["Breathing", "Atmen"]], l.logo_mode,
-    (v) => { l.logo_mode = v; changed({ immediate: true }); });
-  $("always-on").checked = l.always_on === "Enable";
+  b.value = pct;
+  b.disabled = l.keyboard_brightness === 0;
+  placeTag(b, $("bright-tag"), pct);
+  $("lights-off-idle").checked = l.always_on !== "Enable";
+  $("logo-mode").value = l.logo_mode;
+
+  const p = prof();
+  const current = variant(p.kbd_effect);
+  const custom = current === "Custom";
+  document.querySelectorAll("#effect-kind button").forEach((k) => k.classList.toggle("active", (k.dataset.kind === "custom") === custom));
+  $("effect-note").textContent = custom
+    ? "Jede Taste bekommt eine eigene Farbe. Bearbeitet wird das Muster auf der Seite TASTATUR."
+    : "Schnelleffekte laufen direkt in der Tastatur und brauchen keinen Hintergrunddienst.";
+  const sel = $("effect-select");
+  sel.parentElement.hidden = custom;
+  if (!sel.options.length) {
+    for (const fx of EFFECTS.filter((f) => f.id !== "Custom")) {
+      const o = el("option");
+      o.value = fx.id ?? "";
+      o.textContent = fx.name;
+      sel.append(o);
+    }
+  }
+  sel.value = current ?? "";
+
+  const params = $("effect-params");
+  params.replaceChildren();
+  const val = payload(p.kbd_effect);
+  const update = (next) => { p.kbd_effect = next; previewKeyboard(); changed(); };
+  const param = (label, ...children) => {
+    const d = el("div", "param");
+    const span = el("span");
+    span.textContent = label;
+    const row = el("div", "row");
+    row.append(...children);
+    d.append(span, row);
+    params.append(d);
+  };
+  switch (current) {
+    case "Static": case "Breathing":
+      param("Farbe", colorBox(val, (c) => update({ [current]: c })));
+      break;
+    case "BreathingDual":
+      param("Farben",
+        colorBox(val[0], (c) => update({ BreathingDual: [c, payload(p.kbd_effect)[1]] })),
+        colorBox(val[1], (c) => update({ BreathingDual: [payload(p.kbd_effect)[0], c] })));
+      break;
+    case "Wave": {
+      const g = el("div", "pillgroup small");
+      pillgroup(g, [["Left", "Nach links"], ["Right", "Nach rechts"]], val, (d) => update({ Wave: d }));
+      param("Richtung", g);
+      break;
+    }
+    case "Reactive": case "Starlight": {
+      param("Farbe", colorBox(val[1], (c) => update({ [current]: [payload(p.kbd_effect)[0], c] })));
+      const g = el("div", "pillgroup small");
+      pillgroup(g, [[1, "Schnell"], [2, "Mittel"], [3, "Langsam"]], val[0],
+        (s) => update({ [current]: [s, payload(p.kbd_effect)[1]] }));
+      param("Dauer", g);
+      break;
+    }
+  }
 }
 
 // ---- keyboard ------------------------------------------------------------
@@ -228,15 +334,12 @@ function blankFrame(c = [255, 255, 255]) {
 /// Colour shown for a key in the on-screen keyboard.
 function keyColor(row, col) {
   const e = prof().kbd_effect;
-  if (row === null) return [40, 48, 64];
+  if (row === null) return [60, 60, 60];
   switch (variant(e)) {
     case "Custom": return (prof().kbd_frame || blankFrame())[row][col];
-    case "Off": return [24, 28, 36];
-    case null: return [70, 80, 100];
-    case "Spectrum": case "Wave": case "BreathingRandom": {
-      const h = (col / COLS) * 360;
-      return hsl(h);
-    }
+    case "Off": return [0, 0, 0];
+    case null: return [110, 110, 110];
+    case "Spectrum": case "Wave": case "BreathingRandom": return hsl((col / COLS) * 360);
     default: return effectColors(e)[0] || [255, 255, 255];
   }
 }
@@ -248,14 +351,11 @@ function hsl(h) {
 
 let painting = false;
 function buildKeyboard() {
-  const kbd = $("kbd");
-  kbd.replaceChildren(...LAYOUT.map((row, r) => {
-    const div = document.createElement("div");
-    div.className = "kbd-row";
+  $("kbd").replaceChildren(...LAYOUT.map((row, r) => {
+    const div = el("div", "kbd-row");
     for (const k of row) {
       if (k[0] === "ARROWS") {
-        const stack = document.createElement("div");
-        stack.className = "key-stack";
+        const stack = el("div", "key-stack");
         stack.append(makeKey(["↑", 4, 15], "small"), makeKey(["↓", 5, 12], "small"));
         div.append(stack);
       } else {
@@ -270,8 +370,7 @@ function buildKeyboard() {
 }
 
 function makeKey([label, row, col, w = 1], cls) {
-  const b = document.createElement("button");
-  b.className = "key " + cls + (row === null ? " unmapped" : "");
+  const b = el("button", "key " + cls + (row === null ? " unmapped" : ""));
   b.textContent = label;
   b.style.setProperty("--w", w);
   b.dataset.row = row ?? "";
@@ -313,174 +412,87 @@ function renderKeyboard() {
     const row = k.dataset.row === "" ? null : +k.dataset.row;
     const col = k.dataset.col === "" ? null : +k.dataset.col;
     const c = keyColor(row, col);
-    const visible = c.every((v) => v < 30) ? [40, 46, 58] : c;
-    k.style.setProperty("--c", visible.join(","));
+    k.style.setProperty("--c", (c.every((v) => v < 30) ? [70, 70, 70] : c).join(","));
   });
   $("paint-tools").hidden = !custom;
+  $("kbd-locked").hidden = custom;
+  $("paint-hint").hidden = !custom;
   $("brush").value = hex(brush);
   $("brush-chip").style.background = hex(brush);
   $("brush-hex").textContent = hex(brush).toUpperCase();
   $("fill-row").classList.toggle("armed", rowFillArmed);
   $("swatches").replaceChildren(...SWATCHES.map((c) => {
-    const s = document.createElement("button");
-    s.className = "swatch" + (hex(c) === hex(brush) ? " active" : "");
+    const s = el("button", "swatch" + (hex(c) === hex(brush) ? " active" : ""));
     s.style.background = hex(c);
     s.onclick = () => { brush = [...c]; renderKeyboard(); };
     return s;
   }));
 }
 
-function colorInput(value, onInput) {
-  const label = document.createElement("label");
-  label.className = "color-field";
-  const input = document.createElement("input");
-  input.type = "color";
-  input.value = hex(value);
-  const chip = document.createElement("span");
-  chip.style.background = hex(value);
-  const text = document.createElement("b");
-  text.textContent = hex(value).toUpperCase();
-  input.oninput = () => {
-    chip.style.background = input.value;
-    text.textContent = input.value.toUpperCase();
-    onInput(rgb(input.value));
-  };
-  label.append(input, chip, text);
-  return label;
-}
-
-function renderEffects() {
+function setEffect(id) {
   const p = prof();
-  const current = variant(p.kbd_effect);
-  const accent = effectColors(p.kbd_effect)[0] || [255, 255, 255];
-  $("effects").replaceChildren(...EFFECTS.map((fx) => {
-    const style = fx.id === "Static" || fx.id === "Breathing" || fx.id === "BreathingDual"
-      ? `background:${hex(accent)}` : "";
-    return option({
-      active: current === fx.id, title: fx.name,
-      extra: `<i class="fx ${fx.fx}" style="--c:${hex(accent)};${style}"></i>`,
-      onClick: () => {
-        if (current === fx.id) return;
-        p.kbd_effect = defaultEffect(fx.id);
-        if (fx.id === "Custom" && !p.kbd_frame) p.kbd_frame = blankFrame(accent);
-        changed({ immediate: true });
-        previewKeyboard();
-      },
-    });
-  }));
-
-  const params = $("effect-params");
-  params.replaceChildren();
-  const e = p.kbd_effect;
-  const val = payload(e);
-  const update = (next) => { p.kbd_effect = next; renderKeyboard(); previewKeyboard(); changed(); };
-  const param = (label, el) => {
-    const d = document.createElement("div");
-    d.className = "param";
-    const span = document.createElement("span");
-    span.textContent = label;
-    d.append(span, el);
-    params.append(d);
-  };
-  if (!effectColors(e).length && current !== "Wave") {
-    params.innerHTML = '<p class="hint">Für diesen Effekt gibt es keine weiteren Einstellungen.</p>';
-  }
-  switch (current) {
-    case "Static": case "Breathing":
-      param("Farbe", colorInput(val, (c) => update({ [current]: c })));
-      break;
-    case "BreathingDual":
-      param("Farbe 1", colorInput(val[0], (c) => update({ BreathingDual: [c, payload(p.kbd_effect)[1]] })));
-      param("Farbe 2", colorInput(val[1], (c) => update({ BreathingDual: [payload(p.kbd_effect)[0], c] })));
-      break;
-    case "Wave": {
-      const seg = document.createElement("div");
-      seg.className = "segmented small";
-      segmented(seg, [["Left", "← Nach links"], ["Right", "Nach rechts →"]], val, (d) => update({ Wave: d }) || renderEffects());
-      param("Richtung", seg);
-      break;
-    }
-    case "Reactive": case "Starlight": {
-      param("Farbe", colorInput(val[1], (c) => update({ [current]: [payload(p.kbd_effect)[0], c] })));
-      const seg = document.createElement("div");
-      seg.className = "segmented small";
-      segmented(seg, [[1, "Schnell"], [2, "Mittel"], [3, "Langsam"]], val[0],
-        (s) => { update({ [current]: [s, payload(p.kbd_effect)[1]] }); renderEffects(); });
-      param("Tempo", seg);
-      break;
-    }
-  }
+  if (variant(p.kbd_effect) === id) return;
+  p.kbd_effect = defaultEffect(id);
+  if (id === "Custom" && !p.kbd_frame) p.kbd_frame = blankFrame(effectColors(p.kbd_effect)[0] || brush);
+  changed({ immediate: true });
+  previewKeyboard();
 }
 
-// ---- system --------------------------------------------------------------
-function renderSystem() {
+// ---- battery -------------------------------------------------------------
+function renderBattery() {
   const p = prof();
-  segmented($("bho"), info.battery_care.map((o) => [o.id, o.label]), p.battery_care,
-    (v) => { p.battery_care = v; changed({ immediate: true }); });
-
-  $("hz-current").textContent = info.current_refresh_rate ? `Aktuell ${info.current_refresh_rate} Hz.` : "";
-  segmented($("hz"), [[null, "Unverändert"], ...info.refresh_rates.map((hz) => [hz, hz + " Hz"])], p.refresh_rate,
-    (v) => { p.refresh_rate = v; if (v) info.current_refresh_rate = v; changed({ immediate: true }); });
+  const limits = info.battery_care.filter((o) => o.id !== "Disable");
+  const on = p.battery_care !== "Disable";
+  if (on) lastBho = p.battery_care;
+  $("bho-on").checked = on;
+  const input = $("bho");
+  input.max = limits.length - 1;
+  const idx = limits.findIndex((o) => o.id === (on ? p.battery_care : lastBho));
+  input.value = Math.max(0, idx);
+  input.disabled = !on;
+  placeTag(input, $("bho-tag"), limits[input.value].label.replace(" ", ""));
+  ticks($("bho-ticks"), [limits[0].label, limits[limits.length - 1].label]);
 }
 
-// ---- overview ------------------------------------------------------------
-function renderOverview() {
+// ---- home ----------------------------------------------------------------
+function renderHome() {
   const p = prof();
   const mode = MODES.find((m) => m.id === variant(p.perf_mode));
-  $("ov-mode").textContent = mode ? mode.name : "–";
-  $("ov-mode-sub").textContent = variant(p.perf_mode) === "Custom"
-    ? payload(p.perf_mode).map((b) => BOOST_NAMES[b] || b).join(" / ")
-    : variant(p.fan_speed) === "Manual" ? "Lüfter manuell" : "Lüfter automatisch";
-
-  const hz = p.refresh_rate ?? info.current_refresh_rate;
-  $("ov-hz").textContent = hz ?? "–";
-  $("ov-hz-bar").style.width = hz ? (hz / Math.max(...info.refresh_rates, hz)) * 100 + "%" : "0";
-  $("ov-hz-sub").textContent = p.refresh_rate ? "Im Profil festgelegt" : "Vom Profil nicht verändert";
-
-  const fx = EFFECTS.find((f) => f.id === variant(p.kbd_effect));
-  $("ov-kbd-sub").textContent = `${fx ? fx.name : "–"} · Helligkeit ${Math.round(p.lights_mode.keyboard_brightness / 2.55)} %`;
-  const mini = $("ov-kbd");
-  if (!mini.children.length) for (let i = 0; i < ROWS * COLS; i++) mini.append(document.createElement("i"));
-  [...mini.children].forEach((cell, i) => {
-    cell.style.background = hex(keyColor(Math.floor(i / COLS), i % COLS));
-  });
-}
-
-function renderProfileSwitch() {
-  document.querySelectorAll("#profile-switch button").forEach((b) => {
-    b.classList.toggle("active", b.dataset.target === target);
-    b.classList.toggle("live", (b.dataset.target === "ac_state") === acPower);
-  });
+  $("home-device").textContent = info.name;
+  $("home-sub").textContent = `${mode ? mode.name : "–"} · ${target === "ac_state" ? "Netzteil" : "Akku"}`;
+  $("st-hz").textContent = p.refresh_rate ?? info.current_refresh_rate ?? "–";
+  $("st-mode").textContent = p.refresh_rate ? "Im Profil festgelegt" : "Vom Profil nicht verändert";
 }
 
 function render() {
-  renderProfileSwitch();
-  renderOverview();
+  renderProfile();
   renderPerformance();
   renderLighting();
   renderKeyboard();
-  renderEffects();
-  renderSystem();
+  renderBattery();
+  renderHome();
 }
 
 // ---- live data -----------------------------------------------------------
 async function poll() {
   try {
     const l = await invoke("live");
-    const wasAc = acPower;
-    acPower = l.ac_power;
-    if (wasAc !== acPower) renderProfileSwitch();
+    if (acPower !== l.ac_power) { acPower = l.ac_power; renderProfile(); }
     const pct = l.battery_percent;
-    $("ov-battery-pct").textContent = pct == null ? "–" : pct + " %";
-    $("ov-power").textContent = l.ac_power ? "Am Netzteil" : "Im Akkubetrieb";
-    $("ov-battery-bar").style.width = (pct ?? 0) + "%";
+    const src = l.ac_power ? "Am Netzteil" : "Im Akkubetrieb";
+    $("st-batt").textContent = $("batt-pct").textContent = pct ?? "–";
+    $("batt-pct").textContent = pct == null ? "–" : pct + " %";
+    $("st-power").textContent = $("batt-src").textContent = src;
+    $("batt-fill").style.width = (pct ?? 0) + "%";
     for (const k of ["fan1", "fan2"]) {
-      const rpm = l[k];
-      $(k).textContent = rpm == null ? "–" : rpm.toLocaleString("de-DE");
-      $(k + "-bar").style.width = ((rpm ?? 0) / 5500) * 100 + "%";
+      const v = l[k] == null ? "–" : l[k].toLocaleString("de-DE");
+      $(k).textContent = $("st-" + k).textContent = v;
     }
-    $("tray-dot").className = "dot " + (l.tray_running ? "on" : "off");
-    $("tray-text").textContent = l.tray_running ? "Hintergrunddienst aktiv" : "Hintergrunddienst aus";
+    $("tray-state").querySelector(".dot").className = "dot " + (l.tray_running ? "on" : "off");
+    $("tray-text").textContent = l.tray_running ? "DIENST AKTIV" : "DIENST AUS";
+    $("svc-note").textContent = l.tray_running
+      ? "Der Hintergrunddienst läuft. Änderungen übernimmt er sofort."
+      : "Der Hintergrunddienst läuft nicht. Änderungen setzt diese App direkt.";
   } catch (e) {
     console.error(e);
   }
@@ -488,13 +500,37 @@ async function poll() {
 
 // ---- wiring --------------------------------------------------------------
 function wire() {
-  document.querySelectorAll("#nav button").forEach((b) => (b.onclick = () => showPage(b.dataset.page)));
-  document.querySelectorAll("[data-goto]").forEach((c) => (c.onclick = () => showPage(c.dataset.goto)));
-  document.querySelectorAll("#profile-switch button").forEach((b) => (b.onclick = () => {
-    target = b.dataset.target;
+  $("win-min").onclick = () => appWindow.minimize();
+  $("win-max").onclick = () => appWindow.toggleMaximize();
+  $("win-close").onclick = () => appWindow.close();
+  $("nav-back").onclick = () => history.back();
+  window.addEventListener("popstate", (ev) => {
+    const name = ev.state?.view || "device";
+    document.querySelectorAll("#apptabs button").forEach((b) => b.classList.toggle("active", b.dataset.view === name));
+    document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === "view-" + name));
+    document.body.classList.toggle("device", name === "device");
+  });
+  $("nav-reload").onclick = async () => {
+    info = await invoke("get_info");
+    config = info.config;
     render();
-  }));
+    toast("Neu eingelesen");
+  };
 
+  document.querySelectorAll("#apptabs button").forEach((b) => (b.onclick = () => showView(b.dataset.view)));
+  document.querySelectorAll("[data-goto-view]").forEach((b) => (b.onclick = () => showView(b.dataset.gotoView)));
+  document.querySelectorAll("#pages-nav button").forEach((b) => (b.onclick = () => showPage(b.dataset.page)));
+  $("profile-select").onchange = (ev) => { target = ev.target.value; render(); };
+  document.querySelectorAll("#perf-target button").forEach((b) => (b.onclick = () => { target = b.dataset.target; render(); }));
+
+  for (const key of ["cpu", "gpu"]) {
+    $(key + "-boost").oninput = (ev) => {
+      const [cpu, gpu] = payload(prof().perf_mode);
+      const v = info[key + "_boost"][+ev.target.value];
+      prof().perf_mode = { Custom: key === "cpu" ? [v, gpu] : [cpu, v] };
+      changed();
+    };
+  }
   for (const k of ["fan1", "fan2"]) {
     $(k + "-rpm").oninput = (ev) => {
       const f = payload(prof().fan_speed);
@@ -503,41 +539,66 @@ function wire() {
       changed();
     };
   }
-  $("brightness").oninput = (ev) => { prof().lights_mode.keyboard_brightness = +ev.target.value; changed(); };
-  $("always-on").onchange = (ev) => { prof().lights_mode.always_on = ev.target.checked ? "Enable" : "Disable"; changed({ immediate: true }); };
 
+  $("bright-on").onchange = (ev) => {
+    prof().lights_mode.keyboard_brightness = ev.target.checked ? lastBrightness : 0;
+    changed({ immediate: true });
+  };
+  $("brightness").oninput = (ev) => { prof().lights_mode.keyboard_brightness = Math.round(+ev.target.value * 2.55); changed(); };
+  $("lights-off-idle").onchange = (ev) => { prof().lights_mode.always_on = ev.target.checked ? "Disable" : "Enable"; changed({ immediate: true }); };
+  $("logo-mode").onchange = (ev) => { prof().lights_mode.logo_mode = ev.target.value; changed({ immediate: true }); };
+  $("effect-select").onchange = (ev) => setEffect(ev.target.value || null);
+  document.querySelectorAll("#effect-kind button").forEach((b) => (b.onclick = () => {
+    if (b.dataset.kind === "custom") { setEffect("Custom"); showPage("keyboard"); }
+    else if (variant(prof().kbd_effect) === "Custom") setEffect("Static");
+  }));
+  $("live-preview").onchange = previewKeyboard;
+
+  $("enable-custom").onclick = () => setEffect("Custom");
   $("brush").oninput = (ev) => { brush = rgb(ev.target.value); renderKeyboard(); };
   $("fill-all").onclick = () => { prof().kbd_frame = blankFrame(brush); changed(); previewKeyboard(); };
   $("clear-all").onclick = () => { prof().kbd_frame = blankFrame([0, 0, 0]); changed(); previewKeyboard(); };
   $("fill-row").onclick = () => { rowFillArmed = !rowFillArmed; renderKeyboard(); };
-  $("live-preview").onchange = previewKeyboard;
+
+  $("bho-on").onchange = (ev) => { prof().battery_care = ev.target.checked ? lastBho : "Disable"; changed({ immediate: true }); };
+  $("bho").oninput = (ev) => {
+    const limits = info.battery_care.filter((o) => o.id !== "Disable");
+    prof().battery_care = limits[+ev.target.value].id;
+    changed();
+  };
+
   $("accent").oninput = (ev) => setAccent(ev.target.value);
+  $("accent-reset").onclick = () => setAccent(DEFAULT_ACCENT);
 }
 
 /// The accent colour is a per-user preference of this window only.
 function setAccent(color) {
   document.documentElement.style.setProperty("--accent", color);
   $("accent").value = color;
-  try { localStorage.setItem("accent", color); } catch {}
+  $("accent-chip").style.background = color;
+  try { localStorage.setItem("accent-color", color); } catch {}
 }
 
 async function init() {
   let saved = null;
-  try { saved = localStorage.getItem("accent"); } catch {}
-  setAccent(saved || "#00d1ff");
+  try { saved = localStorage.getItem("accent-color"); } catch {}
+  setAccent(saved || DEFAULT_ACCENT);
   info = await invoke("get_info");
   config = info.config;
-  $("device-name").textContent = info.name;
-  document.querySelectorAll("[data-feature]").forEach((el) => el.classList.toggle("unsupported", !has(el.dataset.feature)));
+  $("device-tab").textContent = info.name.toUpperCase();
+  document.querySelectorAll("[data-feature]").forEach((e) => e.classList.toggle("unsupported", !has(e.dataset.feature)));
   if (info.notice) {
-    $("ov-notice").hidden = false;
-    $("ov-notice").textContent = info.notice;
+    $("notice-card").hidden = false;
+    $("notice").textContent = info.notice;
   }
   const l = await invoke("live").catch(() => ({ ac_power: true }));
   acPower = l.ac_power;
   target = acPower ? "ac_state" : "battery_state";
   buildKeyboard();
   wire();
+  history.replaceState({ view: "device" }, "");
+  document.body.classList.add("device");
+  $("nav-title").textContent = info.name;
   render();
   poll();
   setInterval(poll, 2000);
