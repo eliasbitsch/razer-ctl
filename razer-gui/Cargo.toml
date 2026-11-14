@@ -1,16 +1,21 @@
 [package]
 name = "razer-gui"
-version = "0.8.6"
+version = "0.9.0"
 edition = "2021"
-description = "Settings window for razer-tray profiles"
+description = "Settings app for razer-tray profiles"
 
 [dependencies]
 anyhow = "1.0.80"
 clap = "4.5.1"
 confy = "0.6.0"
-eframe = { version = "0.29", default-features = false, features = ["glow", "default_fonts"] }
 librazer = { path = "../librazer" }
+serde = { version = "1.0.197", features = ["derive"] }
+serde_json = "1"
 single-instance = "=0.1.2"
+tauri = { version = "2", features = ["custom-protocol"] }
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.56.0", features = ["Win32_System_Power"] }
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
