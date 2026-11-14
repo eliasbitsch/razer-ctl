@@ -1,10 +1,12 @@
 #![windows_subsystem = "windows"]
 
 use anyhow::Error;
-use serde::{Deserialize, Serialize};
 use strum::IntoEnumIterator;
 
-use librazer::types::{BatteryCare, CpuBoost, FanMode, GpuBoost, LightsAlwaysOn, LogoMode};
+use librazer::profile::{
+    ConfigState, DeviceState, DeviceStateDelta, FanRpm, FanSpeed, LightsMode, PerfMode,
+};
+use librazer::types::{BatteryCare, CpuBoost, GpuBoost, LightsAlwaysOn, LogoMode};
 use librazer::{command, device};
 
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
@@ -33,227 +35,7 @@ use windows::Win32::System::Threading::{
 
 const PKG_NAME: &str = env!("CARGO_PKG_NAME");
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(from = "FanSpeedRepr")]
-enum FanSpeed {
-    Auto,
-    Manual { fan1: u16, fan2: u16 },
-}
-
-/// Wire format for [`FanSpeed`]. `untagged` keeps configs written by older builds
-/// readable: they serialized the newtype variant as `Manual = <rpm>`, which meant
-/// that rpm for both fans. Current builds write `Manual = { fan1 = ..., fan2 = ... }`.
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum FanSpeedRepr {
-    // field name intentionally matches the old TOML key `Manual`
-    #[allow(non_snake_case)]
-    Legacy {
-        Manual: u16,
-    },
-    Current(FanSpeedWire),
-}
-
-#[derive(Deserialize)]
-enum FanSpeedWire {
-    Auto,
-    Manual { fan1: u16, fan2: u16 },
-}
-
-impl From<FanSpeedRepr> for FanSpeed {
-    fn from(repr: FanSpeedRepr) -> Self {
-        match repr {
-            FanSpeedRepr::Legacy { Manual } => FanSpeed::Manual {
-                fan1: Manual,
-                fan2: Manual,
-            },
-            FanSpeedRepr::Current(FanSpeedWire::Auto) => FanSpeed::Auto,
-            FanSpeedRepr::Current(FanSpeedWire::Manual { fan1, fan2 }) => {
-                FanSpeed::Manual { fan1, fan2 }
-            }
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-enum PerfMode {
-    Battery,
-    Silent,
-    Balanced,
-    Performance,
-    Hyperboost,
-    Custom(CpuBoost, GpuBoost),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-struct LightsMode {
-    logo_mode: LogoMode,
-    keyboard_brightness: u8,
-    always_on: LightsAlwaysOn,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-struct FanRpm {
-    fan1: u16,
-    fan2: u16,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-struct DeviceState {
-    perf_mode: PerfMode,
-    lights_mode: LightsMode,
-    battery_care: BatteryCare,
-    fan_speed: FanSpeed,
-}
-
 type Result<T> = std::result::Result<T, Error>;
-
-impl DeviceState {
-    fn read(device: &device::Device) -> Result<Self> {
-        // one round of perf/fan queries serves both the perf mode and the fan speed read-back
-        let (raw_perf_mode, fan_mode) = command::get_perf_mode(device)?;
-        let perf_mode = match raw_perf_mode {
-            librazer::types::PerfMode::Battery => PerfMode::Battery,
-            librazer::types::PerfMode::Silent => PerfMode::Silent,
-            librazer::types::PerfMode::Balanced => PerfMode::Balanced,
-            librazer::types::PerfMode::Performance => PerfMode::Performance,
-            librazer::types::PerfMode::Hyperboost => PerfMode::Hyperboost,
-            librazer::types::PerfMode::Custom => {
-                let cpu_boost = command::get_cpu_boost(device)?;
-                let gpu_boost = command::get_gpu_boost(device)?;
-                PerfMode::Custom(cpu_boost, gpu_boost)
-            }
-        };
-
-        let fan_speed = match fan_mode {
-            FanMode::Auto => FanSpeed::Auto,
-            FanMode::Manual => {
-                let fan1 = command::get_fan_rpm(device, librazer::types::FanZone::Zone1)?;
-                let fan2 = command::get_fan_rpm(device, librazer::types::FanZone::Zone2)?;
-                FanSpeed::Manual { fan1, fan2 }
-            }
-        };
-        let lights_mode = LightsMode {
-            logo_mode: command::get_logo_mode(device)?,
-            keyboard_brightness: command::get_keyboard_brightness(device)?,
-            always_on: command::get_lights_always_on(device)?,
-        };
-
-        let battery_care = command::get_battery_care(device)?;
-
-        Ok(Self {
-            perf_mode,
-            lights_mode,
-            battery_care,
-            fan_speed,
-        })
-    }
-
-    fn apply(&self, device: &device::Device) -> Result<()> {
-        match self.perf_mode {
-            PerfMode::Battery => command::set_perf_mode(device, librazer::types::PerfMode::Battery),
-            PerfMode::Silent => command::set_perf_mode(device, librazer::types::PerfMode::Silent),
-            PerfMode::Balanced => {
-                command::set_perf_mode(device, librazer::types::PerfMode::Balanced)
-            }
-            PerfMode::Performance => {
-                command::set_perf_mode(device, librazer::types::PerfMode::Performance)
-            }
-            PerfMode::Hyperboost => {
-                command::set_perf_mode(device, librazer::types::PerfMode::Hyperboost)
-            }
-            PerfMode::Custom(cpu_boost, gpu_boost) => {
-                command::set_perf_mode(device, librazer::types::PerfMode::Custom)?;
-                command::set_cpu_boost(device, cpu_boost)?;
-                command::set_gpu_boost(device, gpu_boost)
-            }
-        }?;
-
-        match self.fan_speed {
-            FanSpeed::Auto => command::set_fan_mode(device, librazer::types::FanMode::Auto),
-            FanSpeed::Manual { fan1, fan2 } => {
-                command::set_fan_mode(device, librazer::types::FanMode::Manual)?;
-                command::set_fan_rpm_zone(device, librazer::types::FanZone::Zone1, fan1, false)?;
-                command::set_fan_rpm_zone(device, librazer::types::FanZone::Zone2, fan2, false)
-            }
-        }?;
-
-        match self.lights_mode.logo_mode {
-            LogoMode::Static => command::set_logo_mode(device, LogoMode::Static),
-            LogoMode::Breathing => command::set_logo_mode(device, LogoMode::Breathing),
-            LogoMode::Off => command::set_logo_mode(device, LogoMode::Off),
-        }?;
-
-        command::set_keyboard_brightness(device, self.lights_mode.keyboard_brightness)?;
-        command::set_lights_always_on(device, self.lights_mode.always_on)?;
-        command::set_battery_care(device, self.battery_care)
-    }
-
-    fn perf_delta(&self, cpu_boost: Option<CpuBoost>, gpu_boost: Option<GpuBoost>) -> Self {
-        DeviceState {
-            perf_mode: if let PerfMode::Custom(cb, gb) = self.perf_mode {
-                PerfMode::Custom(cpu_boost.unwrap_or(cb), gpu_boost.unwrap_or(gb))
-            } else {
-                PerfMode::Custom(
-                    cpu_boost.unwrap_or(CpuBoost::Boost),
-                    gpu_boost.unwrap_or(GpuBoost::High),
-                )
-            },
-            ..*self
-        }
-    }
-}
-
-impl Default for DeviceState {
-    fn default() -> Self {
-        Self {
-            perf_mode: PerfMode::Performance,
-            lights_mode: LightsMode {
-                logo_mode: LogoMode::Off,
-                keyboard_brightness: 0,
-                always_on: LightsAlwaysOn::Disable,
-            },
-            battery_care: BatteryCare::Percent80,
-            fan_speed: FanSpeed::Auto,
-        }
-    }
-}
-
-trait DeviceStateDelta<T> {
-    fn delta(&self, property: T) -> Self;
-}
-
-impl DeviceStateDelta<CpuBoost> for DeviceState {
-    fn delta(&self, cpu_boost: CpuBoost) -> Self {
-        self.perf_delta(Some(cpu_boost), None)
-    }
-}
-
-impl DeviceStateDelta<GpuBoost> for DeviceState {
-    fn delta(&self, gpu_boost: GpuBoost) -> Self {
-        self.perf_delta(None, Some(gpu_boost))
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-struct ConfigState {
-    ac_state: DeviceState,
-    battery_state: DeviceState,
-}
-
-impl Default for ConfigState {
-    fn default() -> Self {
-        Self {
-            ac_state: DeviceState {
-                ..Default::default()
-            },
-            battery_state: DeviceState {
-                perf_mode: PerfMode::Battery,
-                ..Default::default()
-            },
-        }
-    }
-}
 
 struct ProgramState {
     device_state: DeviceState,
@@ -602,6 +384,8 @@ impl ProgramState {
             None,
         );
         menu.append(&terminate_item)?;
+        menu.append(&PredefinedMenuItem::separator())?;
+        menu.append(&MenuItem::with_id("open_gui", "Settings...", true, None))?;
         // footer
         menu.append(&PredefinedMenuItem::separator())?;
         menu.append(&PredefinedMenuItem::about(None, Some(Self::about())))?;
@@ -754,14 +538,14 @@ impl ProgramState {
         } else {
             self.battery_state = self.device_state
         }
-        confy::store(
-            PKG_NAME,
-            None,
-            ConfigState {
-                ac_state: self.ac_state,
-                battery_state: self.battery_state,
-            },
-        )?;
+        // skip the write when nothing changed so razer-gui's edits are not raced
+        let config = ConfigState {
+            ac_state: self.ac_state,
+            battery_state: self.battery_state,
+        };
+        if confy::load::<ConfigState>(PKG_NAME, None).ok() != Some(config) {
+            confy::store(PKG_NAME, None, config)?;
+        }
         tray_icon.set_icon(Some(self.icon()))?;
         tray_icon.set_tooltip(Some(self.tooltip()?))?;
         tray_icon.set_menu(Some(Box::new(self.menu.clone())));
@@ -927,6 +711,22 @@ fn gpu_taskkill() -> Result<()> {
     Ok(())
 }
 
+fn config_mtime() -> Option<std::time::SystemTime> {
+    let path = confy::get_configuration_file_path(PKG_NAME, None).ok()?;
+    std::fs::metadata(path).and_then(|m| m.modified()).ok()
+}
+
+/// Starts razer-gui from the directory of the tray executable.
+fn open_gui() -> Result<()> {
+    let exe = std::env::current_exe()?.with_file_name(if cfg!(windows) {
+        "razer-gui.exe"
+    } else {
+        "razer-gui"
+    });
+    procCommand::new(exe).spawn()?;
+    Ok(())
+}
+
 fn get_logging_file_path() -> std::path::PathBuf {
     std::env::temp_dir().join(format!("{PKG_NAME}.log"))
 }
@@ -967,7 +767,7 @@ fn load_config_or_adopt(device: &device::Device) -> Result<ConfigState> {
     log::info!("loading config file {}", path.display());
 
     if !path.exists() {
-        let adopted = DeviceState::read(device)?;
+        let adopted = DeviceState::read(device, &DeviceState::default())?;
         log::info!("no config file found, adopting current device state: {adopted:?}");
         return Ok(ConfigState {
             ac_state: adopted,
@@ -1001,7 +801,7 @@ fn load_config_or_adopt(device: &device::Device) -> Result<ConfigState> {
                 .set_text(&msg)
                 .show_alert()?;
 
-            let adopted = DeviceState::read(device)?;
+            let adopted = DeviceState::read(device, &DeviceState::default())?;
             log::warn!("adopting current device state: {adopted:?}");
             Ok(ConfigState {
                 ac_state: adopted,
@@ -1099,6 +899,7 @@ fn main() -> Result<()> {
     let event_loop = EventLoopBuilder::new().build();
 
     let mut last_device_state_check_timestamp = std::time::Instant::now();
+    let mut config_seen = config_mtime();
 
     // loop through the default start up sequence to initialise the device.
     for element in device.info().init_cmds {
@@ -1112,7 +913,9 @@ fn main() -> Result<()> {
         if let Err(e) = (|| -> Result<()> {
             if let Ok(event) = menu_channel.try_recv() {
                 log::info!("Menu Event {:?}", event.id);
-                if event.id == MenuId("dgpu_terminate_proc".to_string()) {
+                if event.id == MenuId("open_gui".to_string()) {
+                    open_gui()?;
+                } else if event.id == MenuId("dgpu_terminate_proc".to_string()) {
                     log::info!("match event id");
                     gpu_taskkill()?;
                 } else {
@@ -1126,6 +929,17 @@ fn main() -> Result<()> {
                 let new_device_state = state.get_next_perf_mode();
                 log::info!("new_device_state 2 {new_device_state:?}");
                 state.update(&mut tray_icon, new_device_state, &device)?;
+            }
+
+            // razer-gui edits the profiles through the shared config file
+            let mtime = config_mtime();
+            if mtime != config_seen {
+                config_seen = mtime;
+                if let Ok(config) = confy::load::<ConfigState>(PKG_NAME, None) {
+                    log::info!("config file changed, reloading");
+                    state.ac_state = config.ac_state;
+                    state.battery_state = config.battery_state;
+                }
             }
 
             // A transient power-status read must not fail the tick: keep the last
@@ -1153,7 +967,7 @@ fn main() -> Result<()> {
             {
                 last_device_state_check_timestamp = now;
                 state.fan_actual =  get_fan_rpm(&device)?;
-                let active_device_state = DeviceState::read(&device)?;
+                let active_device_state = DeviceState::read(&device, &state.device_state)?;
                 if active_device_state != state.device_state {
                     log::warn!("overriding externally modified state {active_device_state:?},");
                     state.update(&mut tray_icon, state.device_state, &device)?;

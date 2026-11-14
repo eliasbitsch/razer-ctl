@@ -59,7 +59,10 @@ impl Device {
         anyhow::bail!("Failed to open device {:?}", descriptor)
     }
 
-    pub fn send(&self, report: Packet) -> Result<Packet> {
+    pub fn send(&self, mut report: Packet) -> Result<Packet> {
+        if let Some(id) = self.info.transaction_id {
+            report.set_id(id);
+        }
         // extra byte for report id
         let mut response_buf: Vec<u8> = vec![0x00; 1 + std::mem::size_of::<Packet>()];
         //println!("Report {:?}", report);

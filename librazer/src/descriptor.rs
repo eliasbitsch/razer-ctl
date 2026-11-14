@@ -8,6 +8,8 @@ pub struct Descriptor {
     pub pid: u16,
     pub features: &'static [&'static str],
     pub init_cmds: &'static [u16],
+    /// Fixed transaction id expected by the firmware; random if None.
+    pub transaction_id: Option<u8>,
 }
 
 pub const SUPPORTED: &[Descriptor] = &[
@@ -24,6 +26,7 @@ pub const SUPPORTED: &[Descriptor] = &[
             "perf",
         ],
         init_cmds: &[],
+        transaction_id: None,
     },
     Descriptor {
         model_number_prefix: "RZ09-0482X",
@@ -37,6 +40,7 @@ pub const SUPPORTED: &[Descriptor] = &[
             "perf",
         ],
         init_cmds: &[],
+        transaction_id: None,
     },
     Descriptor {
         model_number_prefix: "RZ09-0510S",
@@ -51,6 +55,7 @@ pub const SUPPORTED: &[Descriptor] = &[
             "perf",
         ],
         init_cmds: &[],
+        transaction_id: None,
     },
     Descriptor {
         model_number_prefix: "RZ09-05289",
@@ -65,6 +70,7 @@ pub const SUPPORTED: &[Descriptor] = &[
             "perf",
         ],
         init_cmds: &[0x0081, 0x0086, 0x0f90, 0x0086, 0x0f10, 0x0087],
+        transaction_id: None,
     },
     Descriptor {
         model_number_prefix: "RZ09-05288",
@@ -79,6 +85,7 @@ pub const SUPPORTED: &[Descriptor] = &[
             "perf",
         ],
         init_cmds: &[0x0081, 0x0086, 0x0f90, 0x0086, 0x0f10, 0x0087],
+        transaction_id: None,
     },
     Descriptor {
         model_number_prefix: "RZ09-05286",
@@ -93,6 +100,7 @@ pub const SUPPORTED: &[Descriptor] = &[
             "perf",
         ],
         init_cmds: &[0x0081, 0x0086, 0x0f90, 0x0086, 0x0f10, 0x0087],
+        transaction_id: None,
     },
     Descriptor {
         model_number_prefix: "RZ09-0421N",
@@ -107,6 +115,23 @@ pub const SUPPORTED: &[Descriptor] = &[
             "perf",
         ],
         init_cmds: &[],
+        transaction_id: None,
+    },
+    Descriptor {
+        model_number_prefix: "RZ09-0427N",
+        name: "Razer Blade 14 (2022)",
+        pid: 0x028c,
+        features: &[
+            "battery-care",
+            "fan",
+            "kbd-backlight",
+            "kbd-rgb",
+            "lid-logo",
+            "lights-always-on",
+            "perf",
+        ],
+        init_cmds: &[],
+        transaction_id: Some(0x1f),
     },
 ];
 

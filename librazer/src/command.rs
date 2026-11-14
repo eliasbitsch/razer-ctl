@@ -1,8 +1,8 @@
 use crate::device::Device;
 use crate::packet::Packet;
 use crate::types::{
-    BatteryCare, Cluster, CpuBoost, FanMode, FanZone, GpuBoost, LightsAlwaysOn, LogoMode,
-    MaxFanSpeedMode, PerfMode, FAN_RPM_MAX, FAN_RPM_MIN,
+    BatteryCare, Cluster, CpuBoost, FanMode, FanZone, GpuBoost, KbdEffect, KbdFrame,
+    LightsAlwaysOn, LogoMode, MaxFanSpeedMode, PerfMode, FAN_RPM_MAX, FAN_RPM_MIN, KBD_COLS,
 };
 
 use anyhow::{bail, ensure, Result};
@@ -235,4 +235,19 @@ pub fn set_battery_care(device: &Device, mode: BatteryCare) -> Result<()> {
         .get_args()
         .starts_with(args));
     Ok(())
+}
+
+pub fn set_kbd_effect(device: &Device, effect: KbdEffect) -> Result<()> {
+    device.send(Packet::new(0x030a, &effect.args()))?;
+    Ok(())
+}
+
+/// Uploads one colour per key row by row and switches to the custom effect.
+pub fn set_kbd_frame(device: &Device, frame: &KbdFrame) -> Result<()> {
+    for (row, keys) in frame.iter().enumerate() {
+        let mut args = vec![0xff, row as u8, 0x00, (KBD_COLS - 1) as u8];
+        args.extend(keys.iter().flatten());
+        device.send(Packet::new(0x030b, &args))?;
+    }
+    set_kbd_effect(device, KbdEffect::Custom)
 }

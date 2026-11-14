@@ -217,3 +217,49 @@ impl TryFrom<u8> for MaxFanSpeedMode {
         }
     }
 }
+
+pub const KBD_ROWS: usize = 6;
+pub const KBD_COLS: usize = 16;
+
+pub type Rgb = [u8; 3];
+pub type KbdFrame = [[Rgb; KBD_COLS]; KBD_ROWS];
+
+#[derive(EnumIter, Clone, Copy, Debug, ValueEnum, PartialEq, Serialize, Deserialize)]
+pub enum WaveDirection {
+    Left = 0x01,
+    Right = 0x02,
+}
+
+/// Hardware lighting effects of the standard keyboard matrix (command 0x030a).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub enum KbdEffect {
+    Off,
+    Static(Rgb),
+    Breathing(Rgb),
+    BreathingDual(Rgb, Rgb),
+    BreathingRandom,
+    Wave(WaveDirection),
+    Spectrum,
+    /// speed 1 (fast) ..= 4 (slow)
+    Reactive(u8, Rgb),
+    /// speed 1 (fast) ..= 3 (slow)
+    Starlight(u8, Rgb),
+    Custom,
+}
+
+impl KbdEffect {
+    pub fn args(&self) -> Vec<u8> {
+        match *self {
+            KbdEffect::Off => vec![0x00],
+            KbdEffect::Wave(dir) => vec![0x01, dir as u8],
+            KbdEffect::Reactive(speed, c) => vec![0x02, speed, c[0], c[1], c[2]],
+            KbdEffect::Breathing(c) => vec![0x03, 0x01, c[0], c[1], c[2]],
+            KbdEffect::BreathingDual(a, b) => vec![0x03, 0x02, a[0], a[1], a[2], b[0], b[1], b[2]],
+            KbdEffect::BreathingRandom => vec![0x03, 0x03],
+            KbdEffect::Spectrum => vec![0x04],
+            KbdEffect::Custom => vec![0x05, 0x00],
+            KbdEffect::Static(c) => vec![0x06, c[0], c[1], c[2]],
+            KbdEffect::Starlight(speed, c) => vec![0x19, 0x01, speed, c[0], c[1], c[2]],
+        }
+    }
+}

@@ -1,7 +1,10 @@
 [workspace]
 resolver = "2"
-members = [ "librazer", "razer-cli", "razer-tray"]
+members = [ "librazer", "razer-cli", "razer-gui", "razer-tray"]
 
 [profile.release]
 strip = true
 lto = true
+opt-level = "s"
+codegen-units = 1
+panic = "abort"

@@ -2,8 +2,8 @@ use librazer::command;
 use librazer::device;
 use librazer::feature;
 use librazer::types::{
-    BatteryCare, CpuBoost, FanMode, FanZone, GpuBoost, LightsAlwaysOn, LogoMode, MaxFanSpeedMode,
-    PerfMode,
+    BatteryCare, CpuBoost, FanMode, FanZone, GpuBoost, KbdEffect, LightsAlwaysOn, LogoMode,
+    MaxFanSpeedMode, PerfMode, Rgb, WaveDirection,
 };
 
 use librazer::feature::Feature;
@@ -84,6 +84,59 @@ macro_rules! impl_unary_cli {
 }
 
 impl_unary_cli! {<feature::KbdBacklight><u8>("Set keyboard backlight brightness", "Number in range [0, 255]", command::set_keyboard_brightness, command::get_keyboard_brightness)}
+fn parse_rgb(s: &str) -> Result<Rgb, String> {
+    let s = s.trim_start_matches('#');
+    let v = u32::from_str_radix(s, 16).map_err(|e| e.to_string())?;
+    if s.len() != 6 {
+        return Err("expected RRGGBB".into());
+    }
+    Ok([(v >> 16) as u8, (v >> 8) as u8, v as u8])
+}
+
+impl Cli for feature::KbdRgb {
+    fn cmd(&self) -> Option<Command> {
+        let color = || arg!(<COLOR> "Colour as RRGGBB").value_parser(parse_rgb);
+        let speed = || arg!([SPEED] "Speed, 1 = fast").value_parser(clap::value_parser!(u8).range(1..=4)).default_value("2");
+        Some(
+            clap::Command::new(self.name())
+                .about("Set keyboard RGB effect")
+                .subcommand(clap::Command::new("off"))
+                .subcommand(clap::Command::new("static").arg(color()))
+                .subcommand(clap::Command::new("breathing").arg(color()).arg(arg!([COLOR2] "Second colour").value_parser(parse_rgb)))
+                .subcommand(clap::Command::new("breathing-random"))
+                .subcommand(clap::Command::new("wave").arg(arg!(<DIR> "Direction").value_parser(clap::value_parser!(WaveDirection))))
+                .subcommand(clap::Command::new("spectrum"))
+                .subcommand(clap::Command::new("reactive").arg(color()).arg(speed()))
+                .subcommand(clap::Command::new("starlight").arg(color()).arg(speed()))
+                .subcommand_required(true),
+        )
+    }
+
+    fn handle(&self, device: &device::Device, matches: &clap::ArgMatches) -> Result<()> {
+        let Some((ident, m)) = matches.subcommand() else { return Ok(()) };
+        if ident != self.name() {
+            return Ok(());
+        }
+        let color = |m: &clap::ArgMatches| *m.get_one::<Rgb>("COLOR").unwrap();
+        let speed = |m: &clap::ArgMatches| *m.get_one::<u8>("SPEED").unwrap();
+        let effect = match m.subcommand() {
+            Some(("off", _)) => KbdEffect::Off,
+            Some(("static", m)) => KbdEffect::Static(color(m)),
+            Some(("breathing", m)) => match m.get_one::<Rgb>("COLOR2") {
+                Some(c2) => KbdEffect::BreathingDual(color(m), *c2),
+                None => KbdEffect::Breathing(color(m)),
+            },
+            Some(("breathing-random", _)) => KbdEffect::BreathingRandom,
+            Some(("wave", m)) => KbdEffect::Wave(*m.get_one::<WaveDirection>("DIR").unwrap()),
+            Some(("spectrum", _)) => KbdEffect::Spectrum,
+            Some(("reactive", m)) => KbdEffect::Reactive(speed(m), color(m)),
+            Some(("starlight", m)) => KbdEffect::Starlight(speed(m).min(3), color(m)),
+            _ => unreachable!(),
+        };
+        command::set_kbd_effect(device, effect)
+    }
+}
+
 impl_unary_cli! {<feature::LidLogo><LogoMode>("Set lid logo mode", "", command::set_logo_mode, command::get_logo_mode)}
 impl_unary_cli! {<feature::LightsAlwaysOn><LightsAlwaysOn>("Set lights always on", "", command::set_lights_always_on, command::get_lights_always_on)}
 
@@ -389,6 +442,10 @@ fn main() -> Result<()> {
                 .required(true)
                 .value_parser(clap_num::maybe_hex::<u16>)
             )
+            .arg(
+                arg!(--tid <TID> "Fixed transaction id (e.g. 0x1f), random if omitted")
+                .value_parser(clap_num::maybe_hex::<u8>)
+            )
             .arg_required_else_help(true)
             .subcommand(info_cmd)
             .subcommand_required(true);
@@ -434,6 +491,7 @@ fn main() -> Result<()> {
                 pid: *submatches.get_one::<u16>("pid").unwrap(),
                 features: feature::ALL_FEATURES,
                 init_cmds: &[],
+                transaction_id: submatches.get_one::<u8>("tid").copied(),
             })?;
             handle(&device, submatches, &cli_features)?;
         }

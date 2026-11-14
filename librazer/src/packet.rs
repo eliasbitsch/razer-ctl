@@ -46,6 +46,11 @@ impl Packet {
         }
     }
 
+    /// Some models (e.g. Blade 14 2022) only answer to a fixed transaction id.
+    pub(crate) fn set_id(&mut self, id: u8) {
+        self.id = id;
+    }
+
     pub fn set_args(&mut self, args: &[u8]) {
         self.args[..args.len()].copy_from_slice(args)
     }
@@ -85,7 +90,10 @@ impl Packet {
 
 impl From<&Packet> for Vec<u8> {
     fn from(packet: &Packet) -> Vec<u8> {
-        bincode::serialize(packet).unwrap()
+        let mut buf = bincode::serialize(packet).unwrap();
+        // XOR checksum over everything between the transaction id and the crc byte
+        buf[88] = buf[2..88].iter().fold(0, |crc, b| crc ^ b);
+        buf
     }
 }
 
