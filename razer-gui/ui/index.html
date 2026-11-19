@@ -58,6 +58,21 @@
     </div>
   </div>
 
+  <!-- Sub bar of external keyboards -->
+  <div class="subbar" id="subbar-kbd">
+    <div class="sub-left">
+      <span class="conn" id="k-conn"><i class="dot"></i><span></span></span>
+    </div>
+    <nav class="pills" id="k-pages-nav">
+      <button data-page="k-lighting" class="active">BELEUCHTUNG</button>
+      <button data-page="k-keys">TASTATUR</button>
+      <button data-page="k-perf">LEISTUNG</button>
+    </nav>
+    <div class="sub-right">
+      <span class="help">?</span>
+    </div>
+  </div>
+
   <main class="content">
     <!-- ======================= HOME ======================= -->
     <section class="view" id="view-home">
@@ -172,45 +187,14 @@
             </div>
           </div>
           <div class="col">
-            <div class="card" data-feature="kbd-rgb">
-              <span class="help">?</span>
-              <h2>EFFEKTE</h2>
-              <div class="pillgroup small" id="effect-kind">
-                <button data-kind="quick">Schnelleffekte</button>
-                <button data-kind="custom">Pro Taste</button>
-              </div>
-              <p class="note" id="effect-note"></p>
-              <div class="effect-row">
-                <div class="select wide"><select id="effect-select"></select></div>
-              </div>
-              <div id="effect-params"></div>
-              <label class="check"><input type="checkbox" id="live-preview" checked><i></i>Änderungen sofort auf der Tastatur zeigen</label>
-            </div>
+            <div class="card" data-feature="kbd-rgb" id="fx-laptop"></div>
           </div>
         </div>
       </div>
 
       <!-- Tastatur -->
       <div class="page" id="page-keyboard">
-        <div class="card kbd-card">
-          <span class="help">?</span>
-          <h2>TASTENBELEUCHTUNG</h2>
-          <div class="kbd-stage"><div class="kbd" id="kbd"></div></div>
-          <div class="kbd-locked" id="kbd-locked">
-            <span>Die Tasten lassen sich nur mit dem Effekt „Pro Taste“ einzeln einfärben.</span>
-            <button class="btn primary" id="enable-custom">PRO TASTE AKTIVIEREN</button>
-          </div>
-          <div class="kbd-tools" id="paint-tools">
-            <div class="swatches" id="swatches"></div>
-            <label class="colorbox"><input type="color" id="brush"><span id="brush-chip"></span><i class="caret"></i></label>
-            <b class="hexval" id="brush-hex"></b>
-            <span class="spacer"></span>
-            <button class="btn" id="fill-all">ALLES FÜLLEN</button>
-            <button class="btn" id="fill-row">REIHE FÜLLEN</button>
-            <button class="btn" id="clear-all">ALLES AUS</button>
-          </div>
-          <p class="note" id="paint-hint">Klicken oder ziehen färbt Tasten. Rechtsklick übernimmt die Farbe einer Taste.</p>
-        </div>
+        <div class="card kbd-card" id="paint-laptop"></div>
       </div>
 
       <!-- Akku -->
@@ -243,6 +227,49 @@
       </div>
     </section>
 
+    <!-- ======================= EXTERNAL KEYBOARD ======================= -->
+    <section class="view" id="view-kbd">
+      <div class="banner" id="k-offline">Die Tastatur ist nicht angeschlossen. Änderungen werden gespeichert und beim Einstecken übernommen.</div>
+
+      <div class="page active" id="page-k-lighting">
+        <div class="cols">
+          <div class="col">
+            <div class="card">
+              <span class="help">?</span>
+              <h2>HELLIGKEIT <label class="toggle"><input type="checkbox" id="k-bright-on"><i></i></label></h2>
+              <div class="slider-block tagged">
+                <output class="tag" id="k-bright-tag"></output>
+                <input type="range" id="k-brightness" min="0" max="100" step="1">
+                <div class="ticks"><span>0</span><span>100</span></div>
+              </div>
+            </div>
+          </div>
+          <div class="col">
+            <div class="card" id="fx-kbd"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="page" id="page-k-keys">
+        <div class="card kbd-card" id="paint-kbd"></div>
+      </div>
+
+      <div class="page" id="page-k-perf">
+        <div class="cols">
+          <div class="col">
+            <div class="card">
+              <span class="help">?</span>
+              <h2>ABFRAGERATE</h2>
+              <hr>
+              <div class="pillgroup" id="k-poll"></div>
+              <p class="note">Wie oft die Tastatur pro Sekunde an den PC meldet. Hohe Raten verkürzen die Latenz und kosten etwas CPU.</p>
+            </div>
+          </div>
+          <div class="col"></div>
+        </div>
+      </div>
+    </section>
+
     <!-- ======================= SETTINGS ======================= -->
     <section class="view" id="view-settings">
       <div class="cols narrow">
@@ -271,6 +298,39 @@
       </div>
     </section>
   </main>
+
+  <template id="tpl-effects">
+    <span class="help">?</span>
+    <h2>EFFEKTE</h2>
+    <div class="pillgroup small fx-kind">
+      <button data-kind="quick">Schnelleffekte</button>
+      <button data-kind="custom">Pro Taste</button>
+    </div>
+    <p class="note fx-note"></p>
+    <div class="effect-row"><div class="select wide"><select class="fx-select"></select></div></div>
+    <div class="fx-params"></div>
+    <label class="check"><input type="checkbox" class="fx-live" checked><i></i>Änderungen sofort auf der Tastatur zeigen</label>
+  </template>
+
+  <template id="tpl-painter">
+    <span class="help">?</span>
+    <h2>TASTENBELEUCHTUNG</h2>
+    <div class="kbd-stage"><div class="kbd"></div></div>
+    <div class="kbd-locked">
+      <span>Die Tasten lassen sich nur mit dem Effekt „Pro Taste“ einzeln einfärben.</span>
+      <button class="btn primary k-enable">PRO TASTE AKTIVIEREN</button>
+    </div>
+    <div class="kbd-tools">
+      <div class="swatches"></div>
+      <label class="colorbox"><input type="color" class="k-brush"><span class="k-chip"></span><i class="caret"></i></label>
+      <b class="hexval k-hex"></b>
+      <span class="spacer"></span>
+      <button class="btn k-fill-all">ALLES FÜLLEN</button>
+      <button class="btn k-fill-row">REIHE FÜLLEN</button>
+      <button class="btn k-clear">ALLES AUS</button>
+    </div>
+    <p class="note k-hint">Klicken oder ziehen färbt Tasten. Rechtsklick übernimmt die Farbe einer Taste.</p>
+  </template>
 
   <div class="toast" id="toast"></div>
   <script src="app.js"></script>

@@ -51,6 +51,11 @@ impl Packet {
         self.id = id;
     }
 
+    /// Some commands expect a fixed data size instead of the argument length.
+    pub(crate) fn set_data_size(&mut self, size: u8) {
+        self.data_size = size;
+    }
+
     pub fn set_args(&mut self, args: &[u8]) {
         self.args[..args.len()].copy_from_slice(args)
     }

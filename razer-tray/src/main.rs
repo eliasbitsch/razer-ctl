@@ -7,7 +7,7 @@ use librazer::profile::{
     ConfigState, DeviceState, DeviceStateDelta, FanRpm, FanSpeed, LightsMode, PerfMode,
 };
 use librazer::types::{BatteryCare, CpuBoost, GpuBoost, LightsAlwaysOn, LogoMode};
-use librazer::{command, device};
+use librazer::{command, device, peripheral};
 
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
 use tray_icon::{
@@ -422,20 +422,6 @@ impl ProgramState {
         }
     }
 
-    fn get_next_perf_mode(&self) -> DeviceState {
-        DeviceState {
-            perf_mode: match self.device_state.perf_mode {
-                PerfMode::Battery => PerfMode::Silent,
-                PerfMode::Silent => PerfMode::Balanced,
-                PerfMode::Balanced => PerfMode::Performance,
-                PerfMode::Performance => PerfMode::Hyperboost,
-                PerfMode::Hyperboost => PerfMode::Custom(CpuBoost::Boost, GpuBoost::High),
-                PerfMode::Custom(..) => PerfMode::Battery,
-            },
-            ..self.device_state
-        }
-    }
-
     fn tooltip(&self) -> Result<String> {
         use std::fmt::Write;
         let mut info = String::new();
@@ -716,6 +702,30 @@ fn config_mtime() -> Option<std::time::SystemTime> {
     std::fs::metadata(path).and_then(|m| m.modified()).ok()
 }
 
+/// Restores the stored settings of external keyboards that were plugged in since
+/// the last call. Custom frames are not kept by the keyboard itself.
+fn restore_peripherals(seen: &mut std::collections::HashSet<u16>) {
+    let connected = peripheral::connected();
+    let fresh: Vec<_> = connected
+        .iter()
+        .filter(|p| !seen.contains(&p.descriptor.pid))
+        .collect();
+    if !fresh.is_empty() {
+        let config: peripheral::PeripheralConfig =
+            confy::load(PKG_NAME, Some("peripherals")).unwrap_or_default();
+        for p in fresh {
+            let Some(state) = config.get(&peripheral::config_key(p.descriptor.pid)) else {
+                continue;
+            };
+            match peripheral::open(p).and_then(|d| peripheral::apply(&d, p, state)) {
+                Ok(()) => log::info!("restored settings of {}", p.descriptor.name),
+                Err(e) => log::warn!("could not restore {}: {e:?}", p.descriptor.name),
+            }
+        }
+    }
+    *seen = connected.iter().map(|p| p.descriptor.pid).collect();
+}
+
 /// Starts razer-gui from the directory of the tray executable.
 fn open_gui() -> Result<()> {
     let exe = std::env::current_exe()?.with_file_name(if cfg!(windows) {
@@ -900,6 +910,8 @@ fn main() -> Result<()> {
 
     let mut last_device_state_check_timestamp = std::time::Instant::now();
     let mut config_seen = config_mtime();
+    let mut peripherals_seen = std::collections::HashSet::new();
+    let mut last_peripheral_check: Option<std::time::Instant> = None;
 
     // loop through the default start up sequence to initialise the device.
     for element in device.info().init_cmds {
@@ -959,6 +971,11 @@ fn main() -> Result<()> {
                 let new_device_state = state.battery_state;
                 log::info!("new_device_state 3 {new_device_state:?}");
                 state.update(&mut tray_icon, new_device_state, &device)?;
+            }
+
+            if last_peripheral_check.map_or(true, |t| now > t + std::time::Duration::from_secs(5)) {
+                last_peripheral_check = Some(now);
+                restore_peripherals(&mut peripherals_seen);
             }
 
             if now > last_device_state_check_timestamp + std::time::Duration::from_secs(10)

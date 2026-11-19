@@ -3,13 +3,17 @@
 use clap::ValueEnum;
 use librazer::descriptor::SUPPORTED;
 use librazer::device::Device;
+use librazer::peripheral::{self, PeripheralConfig, PeripheralState};
 use librazer::profile::{ConfigState, DeviceState};
 use librazer::types::{BatteryCare, CpuBoost, FanZone, GpuBoost, KbdEffect, KbdFrame};
 use serde::Serialize;
+use std::collections::HashMap;
 use std::sync::Mutex;
 
 /// razer-tray owns the profiles; both programs share its config file.
 const CONFIG_APP: &str = "razer-tray";
+/// Second config file of razer-tray holding the external keyboards.
+const PERIPHERAL_CONFIG: &str = "peripherals";
 
 /// HID handle kept open for live readings and keyboard previews.
 struct Hid(Mutex<Option<Device>>);
@@ -27,6 +31,37 @@ impl Hid {
         }
         res.map_err(|e| e.to_string())
     }
+}
+
+/// Open handles of external keyboards by product id.
+struct Peripherals(Mutex<HashMap<u16, Device>>);
+
+impl Peripherals {
+    fn with<T>(&self, pid: u16, f: impl FnOnce(&Device) -> anyhow::Result<T>) -> Result<T, String> {
+        let p = peripheral::find(pid).ok_or("Unbekanntes Gerät")?;
+        let mut map = self.0.lock().unwrap();
+        if !map.contains_key(&pid) {
+            let device = peripheral::open(p).map_err(|_| format!("{} ist nicht angeschlossen", p.descriptor.name))?;
+            map.insert(pid, device);
+        }
+        let res = f(&map[&pid]);
+        if res.is_err() {
+            // unplugged or asleep: reopen on the next call
+            map.remove(&pid);
+        }
+        res.map_err(|e| e.to_string())
+    }
+}
+
+#[derive(Serialize)]
+struct PeripheralInfo {
+    pid: u16,
+    name: &'static str,
+    rows: usize,
+    cols: usize,
+    poll_rates: &'static [u16],
+    connected: bool,
+    state: Option<PeripheralState>,
 }
 
 #[derive(Serialize)]
@@ -47,6 +82,7 @@ struct Info {
     gpu_boost: Vec<String>,
     config: ConfigState,
     notice: Option<String>,
+    peripherals: Vec<PeripheralInfo>,
 }
 
 #[derive(Serialize)]
@@ -56,6 +92,7 @@ struct Live {
     fan1: Option<u16>,
     fan2: Option<u16>,
     tray_running: bool,
+    peripherals_connected: Vec<u16>,
 }
 
 #[cfg(windows)]
@@ -100,8 +137,40 @@ fn load_config(hid: &Hid) -> (ConfigState, Option<String>) {
     }
 }
 
+fn load_peripheral_config() -> PeripheralConfig {
+    confy::load(CONFIG_APP, Some(PERIPHERAL_CONFIG)).unwrap_or_default()
+}
+
+/// Every supported keyboard with its stored settings; a connected keyboard
+/// without stored settings starts from what the device reports.
+fn peripheral_infos(peripherals: &Peripherals) -> Vec<PeripheralInfo> {
+    let stored = load_peripheral_config();
+    let connected = peripheral::connected();
+    peripheral::PERIPHERALS
+        .iter()
+        .map(|p| {
+            let pid = p.descriptor.pid;
+            let is_connected = connected.iter().any(|c| c.descriptor.pid == pid);
+            let state = stored.get(&peripheral::config_key(pid)).cloned().or_else(|| {
+                is_connected
+                    .then(|| peripherals.with(pid, |d| Ok(peripheral::read_state(d))).ok())
+                    .flatten()
+            });
+            PeripheralInfo {
+                pid,
+                name: p.descriptor.name,
+                rows: p.rows,
+                cols: p.cols,
+                poll_rates: p.poll_rates,
+                connected: is_connected,
+                state,
+            }
+        })
+        .collect()
+}
+
 #[tauri::command]
-fn get_info(hid: tauri::State<Hid>) -> Info {
+fn get_info(hid: tauri::State<Hid>, peripherals: tauri::State<Peripherals>) -> Info {
     let (model, name, features) = match Device::enumerate() {
         Ok((_, model)) => match SUPPORTED.iter().find(|d| d.model_number_prefix == model) {
             Some(d) => (model, d.name.to_string(), d.features.to_vec()),
@@ -132,6 +201,7 @@ fn get_info(hid: tauri::State<Hid>) -> Info {
         gpu_boost: GpuBoost::value_variants().iter().map(|b| format!("{b:?}")).collect(),
         config,
         notice,
+        peripherals: peripheral_infos(&peripherals),
     }
 }
 
@@ -150,6 +220,7 @@ fn live(hid: tauri::State<Hid>) -> Live {
         fan1: fans.as_ref().ok().map(|f| f.0),
         fan2: fans.as_ref().ok().map(|f| f.1),
         tray_running: tray_running(),
+        peripherals_connected: peripheral::connected().iter().map(|p| p.descriptor.pid).collect(),
     }
 }
 
@@ -178,6 +249,29 @@ fn preview_keyboard(
         (KbdEffect::Custom, Some(frame)) => librazer::command::set_kbd_frame(d, &frame),
         (effect, _) => librazer::command::set_kbd_effect(d, effect),
     })
+}
+
+/// Stores the settings of an external keyboard and applies them. Quick effects,
+/// brightness and polling rate are kept by the keyboard itself; the tray
+/// restores custom frames when the keyboard is plugged in again.
+#[tauri::command]
+fn peripheral_save(peripherals: tauri::State<Peripherals>, pid: u16, state: PeripheralState) -> Result<String, String> {
+    let mut config = load_peripheral_config();
+    config.insert(peripheral::config_key(pid), state.clone());
+    confy::store(CONFIG_APP, Some(PERIPHERAL_CONFIG), config)
+        .map_err(|e| format!("Speichern fehlgeschlagen: {e}"))?;
+    let p = peripheral::find(pid).ok_or("Unbekanntes Gerät")?;
+    match peripherals.with(pid, |d| peripheral::apply(d, p, &state)) {
+        Ok(()) => Ok("Gespeichert und angewendet".into()),
+        Err(e) => Ok(format!("Gespeichert ({e})")),
+    }
+}
+
+/// Shows the lighting of an external keyboard immediately without saving it.
+#[tauri::command]
+fn peripheral_preview(peripherals: tauri::State<Peripherals>, pid: u16, state: PeripheralState) -> Result<(), String> {
+    let p = peripheral::find(pid).ok_or("Unbekanntes Gerät")?;
+    peripherals.with(pid, |d| peripheral::apply_lighting(d, p, &state))
 }
 
 /// Brings an already open window to the front; returns true if one was found.
@@ -211,7 +305,15 @@ fn main() {
 
     tauri::Builder::default()
         .manage(Hid(Mutex::new(None)))
-        .invoke_handler(tauri::generate_handler![get_info, live, save_config, preview_keyboard])
+        .manage(Peripherals(Mutex::new(HashMap::new())))
+        .invoke_handler(tauri::generate_handler![
+            get_info,
+            live,
+            save_config,
+            preview_keyboard,
+            peripheral_save,
+            peripheral_preview
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

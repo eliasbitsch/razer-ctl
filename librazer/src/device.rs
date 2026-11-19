@@ -59,6 +59,58 @@ impl Device {
         anyhow::bail!("Failed to open device {:?}", descriptor)
     }
 
+    /// Opens the first interface of `descriptor.pid` for which `probe` succeeds.
+    /// Peripherals expose several HID interfaces that all accept feature reports,
+    /// but only one of them answers Razer commands.
+    pub fn open_probed(descriptor: Descriptor, probe: impl Fn(&Device) -> bool) -> Result<Device> {
+        let api = hidapi::HidApi::new().context("Failed to create hid api")?;
+        for info in api.device_list().filter(|info| {
+            (info.vendor_id(), info.product_id()) == (Device::RAZER_VID, descriptor.pid)
+        }) {
+            let Ok(device) = api.open_path(info.path()) else { continue };
+            let device = Device {
+                device,
+                info: descriptor.clone(),
+            };
+            if probe(&device) {
+                return Ok(device);
+            }
+        }
+        anyhow::bail!("Failed to open device {}", descriptor.name)
+    }
+
+    /// Product ids of all connected Razer HID devices.
+    pub fn connected_pids() -> Result<std::collections::HashSet<u16>> {
+        Ok(hidapi::HidApi::new()?
+            .device_list()
+            .filter(|info| info.vendor_id() == Device::RAZER_VID)
+            .map(|info| info.product_id())
+            .collect())
+    }
+
+    fn write_report(&self, report: &Packet) -> Result<()> {
+        self.device
+            .send_feature_report(
+                [0_u8; 1] // report id
+                    .iter()
+                    .copied()
+                    .chain(Into::<Vec<u8>>::into(report).into_iter())
+                    .collect::<Vec<_>>()
+                    .as_slice(),
+            )
+            .context("Failed to send feature report")
+    }
+
+    /// Sends a report the firmware does not answer (e.g. custom frame rows).
+    pub fn send_unchecked(&self, mut report: Packet) -> Result<()> {
+        if let Some(id) = self.info.transaction_id {
+            report.set_id(id);
+        }
+        self.write_report(&report)?;
+        thread::sleep(time::Duration::from_micros(1000));
+        Ok(())
+    }
+
     pub fn send(&self, mut report: Packet) -> Result<Packet> {
         if let Some(id) = self.info.transaction_id {
             report.set_id(id);
@@ -72,16 +124,7 @@ impl Device {
         for attempt in 0..MAX_RETRIES {
             thread::sleep(time::Duration::from_micros(1000));
 
-            self.device
-                .send_feature_report(
-                    [0_u8; 1] // report id
-                        .iter()
-                        .copied()
-                        .chain(Into::<Vec<u8>>::into(&report).into_iter())
-                        .collect::<Vec<_>>()
-                        .as_slice(),
-                )
-                .context("Failed to send feature report")?;
+            self.write_report(&report)?;
 
             thread::sleep(time::Duration::from_micros(2000));
 

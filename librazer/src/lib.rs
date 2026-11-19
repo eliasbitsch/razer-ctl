@@ -4,6 +4,7 @@ pub mod device;
 pub mod display;
 pub mod profile;
 pub mod feature;
+pub mod peripheral;
 pub mod types;
 
 pub mod descriptor;
