@@ -180,7 +180,35 @@ fn preview_keyboard(
     })
 }
 
+/// Brings an already open window to the front; returns true if one was found.
+#[cfg(windows)]
+fn focus_existing_window() -> bool {
+    use windows::core::w;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        FindWindowW, IsIconic, SetForegroundWindow, ShowWindow, SW_RESTORE,
+    };
+    unsafe {
+        let hwnd = FindWindowW(None, w!("Blade Control"));
+        if hwnd.0 == 0 {
+            return false;
+        }
+        if IsIconic(hwnd).as_bool() {
+            let _ = ShowWindow(hwnd, SW_RESTORE);
+        }
+        let _ = SetForegroundWindow(hwnd);
+        true
+    }
+}
+
 fn main() {
+    // one window only: a second start (e.g. a tray click) focuses the open one
+    let instance = single_instance::SingleInstance::new("razer-gui").ok();
+    if instance.as_ref().is_some_and(|i| !i.is_single()) {
+        #[cfg(windows)]
+        focus_existing_window();
+        return;
+    }
+
     tauri::Builder::default()
         .manage(Hid(Mutex::new(None)))
         .invoke_handler(tauri::generate_handler![get_info, live, save_config, preview_keyboard])

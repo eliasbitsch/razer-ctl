@@ -385,7 +385,7 @@ impl ProgramState {
         );
         menu.append(&terminate_item)?;
         menu.append(&PredefinedMenuItem::separator())?;
-        menu.append(&MenuItem::with_id("open_gui", "Settings...", true, None))?;
+        menu.append(&MenuItem::with_id("open_gui", "Blade Control öffnen", true, None))?;
         // footer
         menu.append(&PredefinedMenuItem::separator())?;
         menu.append(&PredefinedMenuItem::about(None, Some(Self::about())))?;
@@ -926,9 +926,7 @@ fn main() -> Result<()> {
             }
 
             if matches!(tray_channel.try_recv(), Ok(event) if event.click_type == tray_icon::ClickType::Left) {
-                let new_device_state = state.get_next_perf_mode();
-                log::info!("new_device_state 2 {new_device_state:?}");
-                state.update(&mut tray_icon, new_device_state, &device)?;
+                open_gui()?;
             }
 
             // razer-gui edits the profiles through the shared config file
