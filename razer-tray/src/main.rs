@@ -14,11 +14,11 @@ use tray_icon::{
     menu::{
         CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem, Submenu,
     },
-    TrayIconBuilder, TrayIconEvent,
+    MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent,
 };
 
 use std::process::Command as procCommand;
-use sysinfo::{ProcessExt, Signal, System, SystemExt};
+use sysinfo::{ProcessesToUpdate, Signal, System};
 
 use single_instance::SingleInstance;
 
@@ -385,7 +385,12 @@ impl ProgramState {
         );
         menu.append(&terminate_item)?;
         menu.append(&PredefinedMenuItem::separator())?;
-        menu.append(&MenuItem::with_id("open_gui", "Blade Control öffnen", true, None))?;
+        menu.append(&MenuItem::with_id(
+            "open_gui",
+            "Blade Control öffnen",
+            true,
+            None,
+        ))?;
         // footer
         menu.append(&PredefinedMenuItem::separator())?;
         menu.append(&PredefinedMenuItem::about(None, Some(Self::about())))?;
@@ -637,8 +642,8 @@ fn gpu_taskkill() -> Result<()> {
         return Ok(());
     }
 
-    let mut sys = System::new_all();
-    sys.refresh_processes();
+    let mut sys = System::new_all()?;
+    sys.refresh_processes(ProcessesToUpdate::All, true);
 
     for (pid, name) in pids_to_kill {
         if let Some(process) = sys.process(sysinfo::Pid::from(pid as usize)) {
@@ -737,6 +742,80 @@ fn open_gui() -> Result<()> {
     Ok(())
 }
 
+fn show_error(text: &str) -> Result<()> {
+    native_dialog::DialogBuilder::message()
+        .set_level(native_dialog::MessageLevel::Error)
+        .set_title(PKG_NAME)
+        .set_text(text)
+        .alert()
+        .show()?;
+    Ok(())
+}
+
+fn is_left_click(event: &TrayIconEvent) -> bool {
+    matches!(
+        event,
+        TrayIconEvent::Click {
+            button: MouseButton::Left,
+            button_state: MouseButtonState::Up,
+            ..
+        }
+    )
+}
+
+/// Tray without a Razer laptop (e.g. a BlackWidow on another brand's notebook):
+/// only keeps the stored keyboard settings applied and opens the GUI.
+fn run_peripherals_only(instance: SingleInstance) -> Result<()> {
+    let menu = Menu::new();
+    menu.append(&MenuItem::with_id(
+        "open_gui",
+        "Razer Control öffnen",
+        true,
+        None,
+    ))?;
+    menu.append(&PredefinedMenuItem::separator())?;
+    menu.append(&MenuItem::with_id("quit", "Beenden", true, None))?;
+
+    let image = image::load_from_memory(include_bytes!("../icons/razer-green.png"))?.into_rgba8();
+    let (width, height) = image.dimensions();
+    let tray = TrayIconBuilder::new()
+        .with_menu(Box::new(menu))
+        .with_icon(tray_icon::Icon::from_rgba(image.into_raw(), width, height)?)
+        .with_tooltip("Razer Peripherie")
+        .build()?;
+
+    let menu_channel = MenuEvent::receiver();
+    let tray_channel = TrayIconEvent::receiver();
+    let event_loop = EventLoopBuilder::new().build();
+    let mut seen = std::collections::HashSet::new();
+    let mut last_check: Option<std::time::Instant> = None;
+
+    event_loop.run(move |_, _, control_flow| {
+        let _keep_alive = (&instance, &tray);
+        let now = std::time::Instant::now();
+        *control_flow = ControlFlow::WaitUntil(now + std::time::Duration::from_millis(1000));
+
+        let mut wants_gui = matches!(tray_channel.try_recv(), Ok(event) if is_left_click(&event));
+        if let Ok(event) = menu_channel.try_recv() {
+            match event.id.as_ref() {
+                "open_gui" => wants_gui = true,
+                "quit" => *control_flow = ControlFlow::Exit,
+                _ => {}
+            }
+        }
+        if wants_gui {
+            if let Err(e) = open_gui() {
+                log::error!("could not open GUI: {e:?}");
+            }
+        }
+
+        if last_check.is_none_or(|t| now > t + std::time::Duration::from_secs(5)) {
+            last_check = Some(now);
+            restore_peripherals(&mut seen);
+        }
+    })
+}
+
 fn get_logging_file_path() -> std::path::PathBuf {
     std::env::temp_dir().join(format!("{PKG_NAME}.log"))
 }
@@ -806,10 +885,7 @@ fn load_config_or_adopt(device: &device::Device) -> Result<ConfigState> {
                 Err(re) => log::warn!("could not back up unreadable config: {re:?}"),
             }
 
-            native_dialog::MessageDialog::new()
-                .set_type(native_dialog::MessageType::Error)
-                .set_text(&msg)
-                .show_alert()?;
+            show_error(&msg)?;
 
             let adopted = DeviceState::read(device, &DeviceState::default())?;
             log::warn!("adopting current device state: {adopted:?}");
@@ -890,12 +966,13 @@ fn main() -> Result<()> {
             );
             d
         }
+        Err(e) if !peripheral::connected().is_empty() => {
+            log::info!("no Razer laptop ({e}), running for external peripherals only");
+            return run_peripherals_only(_instance);
+        }
         Err(e) => {
             log::error!("{e:?}");
-            native_dialog::MessageDialog::new()
-                .set_type(native_dialog::MessageType::Error)
-                .set_text(format!("{e:?}").as_str())
-                .show_alert()?;
+            show_error(&format!("{e:?}"))?;
             return Err(e);
         }
     };
@@ -937,7 +1014,7 @@ fn main() -> Result<()> {
                 }
             }
 
-            if matches!(tray_channel.try_recv(), Ok(event) if event.click_type == tray_icon::ClickType::Left) {
+            if matches!(tray_channel.try_recv(), Ok(event) if is_left_click(&event)) {
                 open_gui()?;
             }
 
@@ -973,22 +1050,21 @@ fn main() -> Result<()> {
                 state.update(&mut tray_icon, new_device_state, &device)?;
             }
 
-            if last_peripheral_check.map_or(true, |t| now > t + std::time::Duration::from_secs(5)) {
+            if last_peripheral_check.is_none_or(|t| now > t + std::time::Duration::from_secs(5)) {
                 last_peripheral_check = Some(now);
                 restore_peripherals(&mut peripherals_seen);
             }
 
-            if now > last_device_state_check_timestamp + std::time::Duration::from_secs(10)
-            {
+            if now > last_device_state_check_timestamp + std::time::Duration::from_secs(10) {
                 last_device_state_check_timestamp = now;
-                state.fan_actual =  get_fan_rpm(&device)?;
+                state.fan_actual = get_fan_rpm(&device)?;
                 let active_device_state = DeviceState::read(&device, &state.device_state)?;
                 if active_device_state != state.device_state {
                     log::warn!("overriding externally modified state {active_device_state:?},");
                     state.update(&mut tray_icon, state.device_state, &device)?;
-               } else {
+                } else {
                     tray_icon.set_tooltip(Some(state.tooltip()?))?;
-               }
+                }
             }
 
             Ok(())

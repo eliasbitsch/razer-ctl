@@ -5,17 +5,17 @@ edition = "2021"
 description = "Settings app for razer-tray profiles"
 
 [dependencies]
-anyhow = "1.0.80"
-clap = "4.5.1"
-confy = "0.6.0"
+anyhow = "1.0.105"
+clap = "4.6.10"
+confy = "2.0.0"
 librazer = { path = "../librazer" }
-serde = { version = "1.0.197", features = ["derive"] }
+serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1"
 single-instance = "=0.1.2"
 tauri = { version = "2", features = ["custom-protocol"] }
 
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.56.0", features = ["Win32_Foundation", "Win32_System_Power", "Win32_UI_WindowsAndMessaging"] }
+windows = { version = "0.101.0", features = ["Win32_Foundation", "Win32_System_Power", "Win32_UI_WindowsAndMessaging"] }
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

@@ -12,7 +12,7 @@ use anyhow::Result;
 use clap::{arg, Command};
 use log::info;
 use std::process::Command as procCommand;
-use sysinfo::{ProcessExt, Signal, System, SystemExt};
+use sysinfo::{ProcessesToUpdate, Signal, System};
 
 trait Cli: feature::Feature {
     fn cmd(&self) -> Option<Command> {
@@ -96,15 +96,27 @@ fn parse_rgb(s: &str) -> Result<Rgb, String> {
 impl Cli for feature::KbdRgb {
     fn cmd(&self) -> Option<Command> {
         let color = || arg!(<COLOR> "Colour as RRGGBB").value_parser(parse_rgb);
-        let speed = || arg!([SPEED] "Speed, 1 = fast").value_parser(clap::value_parser!(u8).range(1..=4)).default_value("2");
+        let speed = || {
+            arg!([SPEED] "Speed, 1 = fast")
+                .value_parser(clap::value_parser!(u8).range(1..=4))
+                .default_value("2")
+        };
         Some(
             clap::Command::new(self.name())
                 .about("Set keyboard RGB effect")
                 .subcommand(clap::Command::new("off"))
                 .subcommand(clap::Command::new("static").arg(color()))
-                .subcommand(clap::Command::new("breathing").arg(color()).arg(arg!([COLOR2] "Second colour").value_parser(parse_rgb)))
+                .subcommand(
+                    clap::Command::new("breathing")
+                        .arg(color())
+                        .arg(arg!([COLOR2] "Second colour").value_parser(parse_rgb)),
+                )
                 .subcommand(clap::Command::new("breathing-random"))
-                .subcommand(clap::Command::new("wave").arg(arg!(<DIR> "Direction").value_parser(clap::value_parser!(WaveDirection))))
+                .subcommand(
+                    clap::Command::new("wave").arg(
+                        arg!(<DIR> "Direction").value_parser(clap::value_parser!(WaveDirection)),
+                    ),
+                )
                 .subcommand(clap::Command::new("spectrum"))
                 .subcommand(clap::Command::new("reactive").arg(color()).arg(speed()))
                 .subcommand(clap::Command::new("starlight").arg(color()).arg(speed()))
@@ -113,7 +125,9 @@ impl Cli for feature::KbdRgb {
     }
 
     fn handle(&self, device: &device::Device, matches: &clap::ArgMatches) -> Result<()> {
-        let Some((ident, m)) = matches.subcommand() else { return Ok(()) };
+        let Some((ident, m)) = matches.subcommand() else {
+            return Ok(());
+        };
         if ident != self.name() {
             return Ok(());
         }
@@ -378,12 +392,16 @@ fn taskkill() -> Result<()> {
 
     println!("GPU-using PIDs found: {pids:?}");
 
-    let mut sys = System::new_all();
-    sys.refresh_processes();
+    let mut sys = System::new_all()?;
+    sys.refresh_processes(ProcessesToUpdate::All, true);
 
     for pid in pids {
         if let Some(process) = sys.process(sysinfo::Pid::from(pid as usize)) {
-            println!("Killing process {} ({})", pid, process.name());
+            println!(
+                "Killing process {} ({})",
+                pid,
+                process.name().to_string_lossy()
+            );
             // Send SIGKILL to the process
             if process.kill_with(Signal::Kill).unwrap_or(false) {
                 println!("Successfully killed PID {pid}");

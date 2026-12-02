@@ -1,12 +1,8 @@
 use anyhow::{ensure, Result};
-use rand::Rng;
-use serde::{Deserialize, Serialize};
-use serde_big_array::BigArray;
 
 /// Packet is the structure of the packet that is sent to the Razer HID device and received back.
 /// Source https://github.com/Razer-Linux/razer-laptop-control-no-dkms/blob/main/razer_control_gui/src/device.rs.
-#[repr(C)]
-#[derive(Serialize, Deserialize, Debug)]
+#[derive(Debug)]
 pub struct Packet {
     status: u8,
     id: u8,
@@ -15,7 +11,6 @@ pub struct Packet {
     data_size: u8,
     command_class: u8,
     command_id: u8,
-    #[serde(with = "BigArray")]
     args: [u8; 80],
     crc: u8,
     reserved: u8,
@@ -34,7 +29,7 @@ impl Packet {
 
         Packet {
             status: CommandStatus::New as u8,
-            id: rand::thread_rng().gen(),
+            id: rand::random(),
             remaining_packets: 0x0000,
             protocol_type: 0x00,
             data_size: args.len() as u8,
@@ -93,9 +88,22 @@ impl Packet {
     }
 }
 
+pub(crate) const PACKET_LEN: usize = 90;
+
+// Byte layout matches the former bincode 1 encoding (remaining_packets little-endian).
 impl From<&Packet> for Vec<u8> {
     fn from(packet: &Packet) -> Vec<u8> {
-        let mut buf = bincode::serialize(packet).unwrap();
+        let mut buf = Vec::with_capacity(PACKET_LEN);
+        buf.extend_from_slice(&[packet.status, packet.id]);
+        buf.extend_from_slice(&packet.remaining_packets.to_le_bytes());
+        buf.extend_from_slice(&[
+            packet.protocol_type,
+            packet.data_size,
+            packet.command_class,
+            packet.command_id,
+        ]);
+        buf.extend_from_slice(&packet.args);
+        buf.extend_from_slice(&[packet.crc, packet.reserved]);
         // XOR checksum over everything between the transaction id and the crc byte
         buf[88] = buf[2..88].iter().fold(0, |crc, b| crc ^ b);
         buf
@@ -106,11 +114,20 @@ impl TryFrom<&[u8]> for Packet {
     type Error = anyhow::Error;
 
     fn try_from(data: &[u8]) -> Result<Self, Self::Error> {
-        ensure!(
-            data.len() == std::mem::size_of::<Packet>(),
-            "Invalid raw data size"
-        );
-
-        Ok(bincode::deserialize::<Packet>(data)?)
+        ensure!(data.len() == PACKET_LEN, "Invalid raw data size");
+        let mut args = [0u8; 80];
+        args.copy_from_slice(&data[8..88]);
+        Ok(Packet {
+            status: data[0],
+            id: data[1],
+            remaining_packets: u16::from_le_bytes([data[2], data[3]]),
+            protocol_type: data[4],
+            data_size: data[5],
+            command_class: data[6],
+            command_id: data[7],
+            args,
+            crc: data[88],
+            reserved: data[89],
+        })
     }
 }

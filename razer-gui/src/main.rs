@@ -40,9 +40,11 @@ impl Peripherals {
     fn with<T>(&self, pid: u16, f: impl FnOnce(&Device) -> anyhow::Result<T>) -> Result<T, String> {
         let p = peripheral::find(pid).ok_or("Unbekanntes Gerät")?;
         let mut map = self.0.lock().unwrap();
-        if !map.contains_key(&pid) {
-            let device = peripheral::open(p).map_err(|_| format!("{} ist nicht angeschlossen", p.descriptor.name))?;
-            map.insert(pid, device);
+        if let std::collections::hash_map::Entry::Vacant(slot) = map.entry(pid) {
+            slot.insert(
+                peripheral::open(p)
+                    .map_err(|_| format!("{} ist nicht angeschlossen", p.descriptor.name))?,
+            );
         }
         let res = f(&map[&pid]);
         if res.is_err() {
@@ -125,15 +127,24 @@ fn load_config(hid: &Hid) -> (ConfigState, Option<String>) {
     if exists {
         return match confy::load::<ConfigState>(CONFIG_APP, None) {
             Ok(c) => (c, None),
-            Err(e) => (ConfigState::default(), Some(format!("Konfiguration unlesbar: {e}"))),
+            Err(e) => (
+                ConfigState::default(),
+                Some(format!("Konfiguration unlesbar: {e}")),
+            ),
         };
     }
     match hid.with(|d| DeviceState::read(d, &DeviceState::default())) {
         Ok(state) => (
-            ConfigState { ac_state: state, battery_state: state },
+            ConfigState {
+                ac_state: state,
+                battery_state: state,
+            },
             Some("Noch keine Konfiguration, aktueller Gerätezustand übernommen".into()),
         ),
-        Err(e) => (ConfigState::default(), Some(format!("Gerät nicht lesbar: {e}"))),
+        Err(e) => (
+            ConfigState::default(),
+            Some(format!("Gerät nicht lesbar: {e}")),
+        ),
     }
 }
 
@@ -151,11 +162,18 @@ fn peripheral_infos(peripherals: &Peripherals) -> Vec<PeripheralInfo> {
         .map(|p| {
             let pid = p.descriptor.pid;
             let is_connected = connected.iter().any(|c| c.descriptor.pid == pid);
-            let state = stored.get(&peripheral::config_key(pid)).cloned().or_else(|| {
-                is_connected
-                    .then(|| peripherals.with(pid, |d| Ok(peripheral::read_state(d))).ok())
-                    .flatten()
-            });
+            let state = stored
+                .get(&peripheral::config_key(pid))
+                .cloned()
+                .or_else(|| {
+                    is_connected
+                        .then(|| {
+                            peripherals
+                                .with(pid, |d| Ok(peripheral::read_state(d)))
+                                .ok()
+                        })
+                        .flatten()
+                });
             PeripheralInfo {
                 pid,
                 name: p.descriptor.name,
@@ -195,10 +213,19 @@ fn get_info(hid: tauri::State<Hid>, peripherals: tauri::State<Peripherals>) -> I
         current_refresh_rate,
         battery_care: BatteryCare::value_variants()
             .iter()
-            .map(|b| Option_ { id: format!("{b:?}"), label: format!("{} %", b.to_percent()) })
+            .map(|b| Option_ {
+                id: format!("{b:?}"),
+                label: format!("{} %", b.to_percent()),
+            })
             .collect(),
-        cpu_boost: CpuBoost::value_variants().iter().map(|b| format!("{b:?}")).collect(),
-        gpu_boost: GpuBoost::value_variants().iter().map(|b| format!("{b:?}")).collect(),
+        cpu_boost: CpuBoost::value_variants()
+            .iter()
+            .map(|b| format!("{b:?}"))
+            .collect(),
+        gpu_boost: GpuBoost::value_variants()
+            .iter()
+            .map(|b| format!("{b:?}"))
+            .collect(),
         config,
         notice,
         peripherals: peripheral_infos(&peripherals),
@@ -220,7 +247,10 @@ fn live(hid: tauri::State<Hid>) -> Live {
         fan1: fans.as_ref().ok().map(|f| f.0),
         fan2: fans.as_ref().ok().map(|f| f.1),
         tray_running: tray_running(),
-        peripherals_connected: peripheral::connected().iter().map(|p| p.descriptor.pid).collect(),
+        peripherals_connected: peripheral::connected()
+            .iter()
+            .map(|p| p.descriptor.pid)
+            .collect(),
     }
 }
 
@@ -232,7 +262,11 @@ fn save_config(hid: tauri::State<Hid>, config: ConfigState) -> Result<String, St
     if tray_running() {
         return Ok("Gespeichert".into());
     }
-    let active = if power_status().0 { config.ac_state } else { config.battery_state };
+    let active = if power_status().0 {
+        config.ac_state
+    } else {
+        config.battery_state
+    };
     hid.with(|d| active.apply(d))
         .map(|_| "Gespeichert und angewendet".into())
         .map_err(|e| format!("Gespeichert, Anwenden fehlgeschlagen: {e}"))
@@ -255,21 +289,73 @@ fn preview_keyboard(
 /// brightness and polling rate are kept by the keyboard itself; the tray
 /// restores custom frames when the keyboard is plugged in again.
 #[tauri::command]
-fn peripheral_save(peripherals: tauri::State<Peripherals>, pid: u16, state: PeripheralState) -> Result<String, String> {
+fn peripheral_save(
+    peripherals: tauri::State<Peripherals>,
+    pid: u16,
+    state: PeripheralState,
+) -> Result<String, String> {
     let mut config = load_peripheral_config();
-    config.insert(peripheral::config_key(pid), state.clone());
+    let previous = config.insert(peripheral::config_key(pid), state.clone());
     confy::store(CONFIG_APP, Some(PERIPHERAL_CONFIG), config)
         .map_err(|e| format!("Speichern fehlgeschlagen: {e}"))?;
     let p = peripheral::find(pid).ok_or("Unbekanntes Gerät")?;
-    match peripherals.with(pid, |d| peripheral::apply(d, p, &state)) {
+    match peripherals.with(pid, |d| match &previous {
+        Some(prev) => peripheral::apply_changes(d, p, prev, &state),
+        None => peripheral::apply(d, p, &state),
+    }) {
         Ok(()) => Ok("Gespeichert und angewendet".into()),
         Err(e) => Ok(format!("Gespeichert ({e})")),
     }
 }
 
+/// Named lighting presets for the external keyboards, kept in their own config file.
+const PRESET_CONFIG: &str = "presets";
+
+#[derive(Serialize, serde::Deserialize, Clone)]
+struct Preset {
+    name: String,
+    effect: KbdEffect,
+    #[serde(default)]
+    frame: Option<peripheral::Frame>,
+}
+
+#[derive(Serialize, serde::Deserialize)]
+struct PresetStore {
+    presets: Vec<Preset>,
+}
+
+impl Default for PresetStore {
+    fn default() -> Self {
+        Self {
+            presets: vec![Preset {
+                name: "Terrakotta".into(),
+                effect: KbdEffect::Static([0xc2, 0x41, 0x0c]),
+                frame: None,
+            }],
+        }
+    }
+}
+
+#[tauri::command]
+fn get_presets() -> Vec<Preset> {
+    confy::load::<PresetStore>(CONFIG_APP, Some(PRESET_CONFIG))
+        .unwrap_or_default()
+        .presets
+}
+
+#[tauri::command]
+fn save_presets(presets: Vec<Preset>) -> Result<(), String> {
+    confy::store(CONFIG_APP, Some(PRESET_CONFIG), PresetStore { presets })
+        .map_err(|e| format!("Speichern fehlgeschlagen: {e}"))
+}
+
 /// Shows the lighting of an external keyboard immediately without saving it.
 #[tauri::command]
-fn peripheral_preview(peripherals: tauri::State<Peripherals>, pid: u16, state: PeripheralState) -> Result<(), String> {
+fn peripheral_preview(
+    peripherals: tauri::State<Peripherals>,
+    pid: u16,
+    state: PeripheralState,
+) -> Result<(), String> {
     let p = peripheral::find(pid).ok_or("Unbekanntes Gerät")?;
     peripherals.with(pid, |d| peripheral::apply_lighting(d, p, &state))
 }
@@ -282,10 +368,9 @@ fn focus_existing_window() -> bool {
         FindWindowW, IsIconic, SetForegroundWindow, ShowWindow, SW_RESTORE,
     };
     unsafe {
-        let hwnd = FindWindowW(None, w!("Blade Control"));
-        if hwnd.0 == 0 {
+        let Ok(hwnd) = FindWindowW(None, w!("Blade Control")) else {
             return false;
-        }
+        };
         if IsIconic(hwnd).as_bool() {
             let _ = ShowWindow(hwnd, SW_RESTORE);
         }
@@ -312,7 +397,9 @@ fn main() {
             save_config,
             preview_keyboard,
             peripheral_save,
-            peripheral_preview
+            peripheral_preview,
+            get_presets,
+            save_presets
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

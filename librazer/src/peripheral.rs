@@ -62,7 +62,9 @@ pub fn find(pid: u16) -> Option<&'static Peripheral> {
 
 /// Supported peripherals that are plugged in right now.
 pub fn connected() -> Vec<&'static Peripheral> {
-    let Ok(pids) = Device::connected_pids() else { return vec![] };
+    let Ok(pids) = Device::connected_pids() else {
+        return vec![];
+    };
     PERIPHERALS
         .iter()
         .filter(|p| pids.contains(&p.descriptor.pid))
@@ -84,7 +86,9 @@ fn effect_args(effect: &KbdEffect) -> Vec<u8> {
         KbdEffect::Static(c) => base(0x01, &[0, 0, 1, c[0], c[1], c[2]]),
         KbdEffect::BreathingRandom => base(0x02, &[0, 0, 0]),
         KbdEffect::Breathing(c) => base(0x02, &[1, 0, 1, c[0], c[1], c[2]]),
-        KbdEffect::BreathingDual(a, b) => base(0x02, &[2, 0, 2, a[0], a[1], a[2], b[0], b[1], b[2]]),
+        KbdEffect::BreathingDual(a, b) => {
+            base(0x02, &[2, 0, 2, a[0], a[1], a[2], b[0], b[1], b[2]])
+        }
         KbdEffect::Spectrum => base(0x03, &[0, 0, 0]),
         KbdEffect::Wave(dir) => base(0x04, &[dir as u8, 0x28, 0]),
         KbdEffect::Reactive(speed, c) => base(0x05, &[0, speed.clamp(1, 4), 1, c[0], c[1], c[2]]),
@@ -156,7 +160,11 @@ pub fn set_poll_rate(device: &Device, hz: u16) -> Result<()> {
 }
 
 /// Lighting only: the effect, or the frame when the effect is custom.
-pub fn apply_lighting(device: &Device, peripheral: &Peripheral, state: &PeripheralState) -> Result<()> {
+pub fn apply_lighting(
+    device: &Device,
+    peripheral: &Peripheral,
+    state: &PeripheralState,
+) -> Result<()> {
     match (&state.effect, &state.frame) {
         (KbdEffect::Custom, Some(frame)) => set_frame(device, peripheral, frame),
         (effect, _) => set_effect(device, effect),
@@ -167,6 +175,28 @@ pub fn apply(device: &Device, peripheral: &Peripheral, state: &PeripheralState) 
     set_brightness(device, state.brightness)?;
     apply_lighting(device, peripheral, state)?;
     if let Some(hz) = state.poll_rate {
+        set_poll_rate(device, hz)?;
+    }
+    Ok(())
+}
+
+/// Sends only what differs from `prev`; re-sending unchanged lighting makes the
+/// keyboard briefly show its previous effect.
+pub fn apply_changes(
+    device: &Device,
+    peripheral: &Peripheral,
+    prev: &PeripheralState,
+    state: &PeripheralState,
+) -> Result<()> {
+    if state.brightness != prev.brightness {
+        set_brightness(device, state.brightness)?;
+    }
+    let lighting_changed = state.effect != prev.effect
+        || (state.effect == KbdEffect::Custom && state.frame != prev.frame);
+    if lighting_changed {
+        apply_lighting(device, peripheral, state)?;
+    }
+    if let Some(hz) = state.poll_rate.filter(|hz| Some(*hz) != prev.poll_rate) {
         set_poll_rate(device, hz)?;
     }
     Ok(())

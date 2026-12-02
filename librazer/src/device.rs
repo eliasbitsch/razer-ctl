@@ -67,7 +67,9 @@ impl Device {
         for info in api.device_list().filter(|info| {
             (info.vendor_id(), info.product_id()) == (Device::RAZER_VID, descriptor.pid)
         }) {
-            let Ok(device) = api.open_path(info.path()) else { continue };
+            let Ok(device) = api.open_path(info.path()) else {
+                continue;
+            };
             let device = Device {
                 device,
                 info: descriptor.clone(),
@@ -94,7 +96,7 @@ impl Device {
                 [0_u8; 1] // report id
                     .iter()
                     .copied()
-                    .chain(Into::<Vec<u8>>::into(report).into_iter())
+                    .chain(Into::<Vec<u8>>::into(report))
                     .collect::<Vec<_>>()
                     .as_slice(),
             )
@@ -116,7 +118,7 @@ impl Device {
             report.set_id(id);
         }
         // extra byte for report id
-        let mut response_buf: Vec<u8> = vec![0x00; 1 + std::mem::size_of::<Packet>()];
+        let mut response_buf: Vec<u8> = vec![0x00; 1 + crate::packet::PACKET_LEN];
         //println!("Report {:?}", report);
 
         const MAX_RETRIES: usize = 5;

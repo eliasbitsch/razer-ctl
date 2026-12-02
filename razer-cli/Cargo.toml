@@ -7,9 +7,9 @@ edition = "2021"
 
 [dependencies]
 librazer = { path = "../librazer" }
-clap = { version = "4.5.1", features = ["cargo"] }
-clap-num = "1.1.1"
-anyhow = "1.0.80"
-sysinfo = "0.29"
-log = "0.4.22"
-env_logger = "0.11.6"
+clap = { version = "4.6.10", features = ["cargo"] }
+clap-num = "1.2.0"
+anyhow = "1.0.105"
+sysinfo = "0.40"
+log = "0.4.35"
+env_logger = "0.11.12"

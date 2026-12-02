@@ -139,9 +139,7 @@ impl DeviceState {
         match self.perf_mode {
             PerfMode::Battery => command::set_perf_mode(device, crate::types::PerfMode::Battery),
             PerfMode::Silent => command::set_perf_mode(device, crate::types::PerfMode::Silent),
-            PerfMode::Balanced => {
-                command::set_perf_mode(device, crate::types::PerfMode::Balanced)
-            }
+            PerfMode::Balanced => command::set_perf_mode(device, crate::types::PerfMode::Balanced),
             PerfMode::Performance => {
                 command::set_perf_mode(device, crate::types::PerfMode::Performance)
             }
@@ -262,4 +260,3 @@ impl Default for ConfigState {
         }
     }
 }
-

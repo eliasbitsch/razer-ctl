@@ -592,8 +592,81 @@ function selectPeripheral(p) {
   renderPeriph();
 }
 
+// ---- lighting presets ----------------------------------------------------
+let presets = [], presetEditing = -1;
+const clone = (v) => JSON.parse(JSON.stringify(v));
+const lightingOf = (s) => ({ effect: s.effect, frame: variant(s.effect) === "Custom" ? s.frame : null });
+
+function presetSwatch(p) {
+  const c = effectColors(p.effect);
+  if (variant(p.effect) === "Custom" && p.frame) return hex(p.frame[0][0]);
+  if (c.length > 1) return `linear-gradient(90deg, ${hex(c[0])} 50%, ${hex(c[1])} 50%)`;
+  if (c.length) return hex(c[0]);
+  return "conic-gradient(red, yellow, lime, cyan, blue, magenta, red)";
+}
+
+async function storePresets() {
+  try { await invoke("save_presets", { presets }); }
+  catch (e) { toast(String(e), true); }
+}
+
+function renderPresets() {
+  if (!periph) return;
+  const now = JSON.stringify(lightingOf(periph.state));
+  $("k-presets").replaceChildren(...presets.map((p, i) => {
+    const b = el("button", "preset" + (JSON.stringify(lightingOf(p)) === now ? " active" : ""));
+    const dot = el("i");
+    dot.style.background = presetSwatch(p);
+    const name = el("span");
+    name.textContent = p.name;
+    const edit = el("span", "edit", "✎");
+    edit.title = "Bearbeiten";
+    edit.onclick = (ev) => { ev.stopPropagation(); presetEditing = i; renderPresets(); };
+    b.append(dot, name, edit);
+    b.onclick = () => {
+      Object.assign(periph.state, clone(lightingOf(p)));
+      periphChanged({ immediate: true });
+    };
+    return b;
+  }));
+  const editing = presets[presetEditing];
+  $("k-preset-edit").hidden = !editing;
+  $("k-preset-add").hidden = !!editing;
+  if (editing && document.activeElement !== $("k-preset-name")) $("k-preset-name").value = editing.name;
+}
+
+function wirePresets() {
+  $("k-preset-add").onclick = async () => {
+    presets.push({ name: `Preset ${presets.length + 1}`, ...clone(lightingOf(periph.state)) });
+    presetEditing = presets.length - 1;
+    await storePresets();
+    renderPresets();
+    $("k-preset-name").focus();
+    $("k-preset-name").select();
+  };
+  $("k-preset-name").oninput = (ev) => {
+    presets[presetEditing].name = ev.target.value.trim() || "Ohne Namen";
+    renderPresets();
+  };
+  $("k-preset-name").onchange = storePresets;
+  $("k-preset-overwrite").onclick = async () => {
+    Object.assign(presets[presetEditing], clone(lightingOf(periph.state)));
+    await storePresets();
+    renderPresets();
+    toast("Preset aktualisiert");
+  };
+  $("k-preset-delete").onclick = async () => {
+    presets.splice(presetEditing, 1);
+    presetEditing = -1;
+    await storePresets();
+    renderPresets();
+  };
+  $("k-preset-done").onclick = async () => { presetEditing = -1; await storePresets(); renderPresets(); };
+}
+
 function renderPeriph() {
   if (!periph) return;
+  renderPresets();
   const s = periph.state;
   if (s.brightness > 0) periphBrightness = s.brightness;
   const pct = Math.round(s.brightness / 2.55);
@@ -795,9 +868,16 @@ async function init() {
   acPower = l.ac_power;
   target = acPower ? "ac_state" : "battery_state";
   wire();
+  presets = await invoke("get_presets").catch(() => []);
+  wirePresets();
   buildPeripheralTabs();
-  history.replaceState({ view: "device" }, "");
-  applyView("device");
+  // Without a supported Razer laptop (e.g. BlackWidow on another notebook) only the keyboards are shown.
+  const laptop = info.features.length > 0;
+  document.querySelector('#apptabs [data-view="device"]').hidden = !laptop;
+  document.querySelector('.device-tile[data-goto-view="device"]').hidden = !laptop;
+  const startView = laptop || !info.peripherals.length ? "device" : "kbd";
+  history.replaceState({ view: startView }, "");
+  applyView(startView);
   render();
   poll();
   setInterval(poll, 2000);
