@@ -966,14 +966,15 @@ fn main() -> Result<()> {
             );
             d
         }
-        Err(e) if !peripheral::connected().is_empty() => {
-            log::info!("no Razer laptop ({e}), running for external peripherals only");
-            return run_peripherals_only(_instance);
-        }
+        // No Razer laptop: no error dialog (it fired at every login on other notebooks
+        // when the keyboard was unplugged). The peripherals-only tray polls every 5 s,
+        // so a keyboard plugged in later still gets its stored settings.
         Err(e) => {
-            log::error!("{e:?}");
-            show_error(&format!("{e:?}"))?;
-            return Err(e);
+            log::info!(
+                "no Razer laptop ({e}), {} peripheral(s) connected, running for external peripherals only",
+                peripheral::connected().len()
+            );
+            return run_peripherals_only(_instance);
         }
     };
 
