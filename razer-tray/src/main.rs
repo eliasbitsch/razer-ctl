@@ -966,6 +966,13 @@ fn main() -> Result<()> {
             );
             d
         }
+        // A Razer laptop was identified but could not be opened or is not supported:
+        // falling back silently would leave fans and power unmanaged without any hint.
+        Err(e) if device::Device::enumerate().is_ok() => {
+            log::error!("{e:?}");
+            show_error(&format!("{e:?}"))?;
+            return Err(e);
+        }
         // No Razer laptop: no error dialog (it fired at every login on other notebooks
         // when the keyboard was unplugged). The peripherals-only tray polls every 5 s,
         // so a keyboard plugged in later still gets its stored settings.
