@@ -602,11 +602,19 @@ fn gpu_taskkill() -> Result<()> {
     let whitelist: &[&str] = &["explorer.exe", "Insufficient Permissions"];
 
     const CREATE_NO_WINDOW: u32 = 0x08000000;
-    let output = procCommand::new("nvidia-smi")
+    // A missing nvidia-smi (driver not installed or not on PATH) must not take the
+    // whole tray down: release builds abort on panic.
+    let output = match procCommand::new("nvidia-smi")
         .args(["--query-compute-apps=name,pid", "--format=csv,noheader"])
         .creation_flags(CREATE_NO_WINDOW)
         .output()
-        .expect("Failed to execute nvidia-smi");
+    {
+        Ok(output) => output,
+        Err(e) => {
+            log::warn!("could not run nvidia-smi: {e:?}");
+            return Ok(());
+        }
+    };
 
     if !output.status.success() {
         log::info!("nvidia-smi command failed or no GPU processes found");
