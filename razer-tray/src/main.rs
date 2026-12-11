@@ -723,6 +723,7 @@ fn restore_peripherals(seen: &mut std::collections::HashSet<u16>) {
         .iter()
         .filter(|p| !seen.contains(&p.descriptor.pid))
         .collect();
+    let mut failed = std::collections::HashSet::new();
     if !fresh.is_empty() {
         let config: peripheral::PeripheralConfig =
             confy::load(PKG_NAME, Some("peripherals")).unwrap_or_default();
@@ -732,11 +733,20 @@ fn restore_peripherals(seen: &mut std::collections::HashSet<u16>) {
             };
             match peripheral::open(p).and_then(|d| peripheral::apply(&d, p, state)) {
                 Ok(()) => log::info!("restored settings of {}", p.descriptor.name),
-                Err(e) => log::warn!("could not restore {}: {e:?}", p.descriptor.name),
+                Err(e) => {
+                    // a keyboard that was just plugged in often is not ready yet:
+                    // leave it unseen so the next check tries again
+                    log::warn!("could not restore {}: {e:?}", p.descriptor.name);
+                    failed.insert(p.descriptor.pid);
+                }
             }
         }
     }
-    *seen = connected.iter().map(|p| p.descriptor.pid).collect();
+    *seen = connected
+        .iter()
+        .map(|p| p.descriptor.pid)
+        .filter(|pid| !failed.contains(pid))
+        .collect();
 }
 
 /// Starts razer-gui from the directory of the tray executable.
