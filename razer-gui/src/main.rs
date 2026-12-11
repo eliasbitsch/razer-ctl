@@ -148,6 +148,21 @@ fn load_config(hid: &Hid) -> (ConfigState, Option<String>) {
     }
 }
 
+/// Moves an existing but unreadable config file aside before it is overwritten.
+/// Loads fall back to defaults, so without this a single save silently replaced
+/// the user's stored profiles, keyboard settings or presets.
+fn backup_if_unreadable<T>(name: Option<&str>)
+where
+    T: Serialize + serde::de::DeserializeOwned + Default,
+{
+    let Ok(path) = confy::get_configuration_file_path(CONFIG_APP, name) else {
+        return;
+    };
+    if path.exists() && confy::load::<T>(CONFIG_APP, name).is_err() {
+        let _ = std::fs::rename(&path, path.with_extension("bak"));
+    }
+}
+
 fn load_peripheral_config() -> PeripheralConfig {
     confy::load(CONFIG_APP, Some(PERIPHERAL_CONFIG)).unwrap_or_default()
 }
@@ -258,6 +273,7 @@ fn live(hid: tauri::State<Hid>) -> Live {
 /// without a running tray the active profile is applied directly.
 #[tauri::command]
 fn save_config(hid: tauri::State<Hid>, config: ConfigState) -> Result<String, String> {
+    backup_if_unreadable::<ConfigState>(None);
     confy::store(CONFIG_APP, None, config).map_err(|e| format!("Speichern fehlgeschlagen: {e}"))?;
     if tray_running() {
         return Ok("Gespeichert".into());
@@ -296,6 +312,7 @@ fn peripheral_save(
 ) -> Result<String, String> {
     let mut config = load_peripheral_config();
     let previous = config.insert(peripheral::config_key(pid), state.clone());
+    backup_if_unreadable::<PeripheralConfig>(Some(PERIPHERAL_CONFIG));
     confy::store(CONFIG_APP, Some(PERIPHERAL_CONFIG), config)
         .map_err(|e| format!("Speichern fehlgeschlagen: {e}"))?;
     let p = peripheral::find(pid).ok_or("Unbekanntes Gerät")?;
@@ -345,6 +362,7 @@ fn get_presets() -> Vec<Preset> {
 
 #[tauri::command]
 fn save_presets(presets: Vec<Preset>) -> Result<(), String> {
+    backup_if_unreadable::<PresetStore>(Some(PRESET_CONFIG));
     confy::store(CONFIG_APP, Some(PRESET_CONFIG), PresetStore { presets })
         .map_err(|e| format!("Speichern fehlgeschlagen: {e}"))
 }
